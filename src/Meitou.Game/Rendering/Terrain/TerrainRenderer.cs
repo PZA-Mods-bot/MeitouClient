@@ -2064,6 +2064,18 @@ public sealed unsafe class TerrainRenderer : IDisposable
         var c = HeightConstants();
         if (material) ApplyMaterial(ref c, patches);
         if (material && patches) Trails?.Apply(ref c);
+        if (patches)
+        {
+            var vols = Meitou.Data.World.TerrainEditLayer.Shared.Volumes.All;
+            int count = 0;
+            for (int i = 0; i < vols.Count && count < 16; i++)
+            {
+                var v = vols[i];
+                if ((v.Kind & Meitou.Data.World.SubterraneanVolumeKind.TerrainCutout) == 0) continue;
+                c.SubCutouts[count++] = new Vector4(v.Min.X, v.Min.Z, v.Max.X, v.Max.Z);
+            }
+            c.SubCutoutCount = count;
+        }
         if (patches && ResolveInputs is { } inputs
             && Matrix4x4.Invert(RenderOrigin.ViewProjection(_frame.ViewProjection, _frame.Eye, _frame.Relative), out var fromClip))
         {

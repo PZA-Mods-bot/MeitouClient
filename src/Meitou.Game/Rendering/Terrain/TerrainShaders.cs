@@ -1470,6 +1470,8 @@ static partial class TerrainShaders
         uniform int uBloodCount;       // cells in use (0: no blood)
         uniform float uBloodCellSize;
         uniform vec4 uBloodCells[32];  // column, row, layer
+        uniform int uSubCutoutCount;   // active subterranean terrain cutout rectangles (0: none)
+        uniform vec4 uSubCutouts[16];  // world minX, minZ, maxX, maxZ
         uniform sampler2DArray uBakeHeight;   // the relief cache (TerrainRenderer.MaterialCache), a layer per page with its border: the relief height
         uniform int uBakeLevels;              // its levels (0: none, every pixel shades the layers)
         uniform vec4 uBakeOrigin[8];          // per level: x, z of its window's first page corner, the texel size, the window's side in pages (0: none); the last: the tables' index
@@ -2409,6 +2411,14 @@ static partial class TerrainShaders
 
         void main()
         {
+            if (!uFeature && uSubCutoutCount > 0)
+            {
+                for (int ci = 0; ci < uSubCutoutCount; ci++)
+                {
+                    vec4 cr = uSubCutouts[ci];
+                    if (vWorld.x >= cr.x && vWorld.x <= cr.z && vWorld.z >= cr.y && vWorld.z <= cr.w) discard;
+                }
+            }
             if (uWireframe) { fragColour = vec4(0.1, 0.1, 0.1, 1.0); return; }
             texWorld = uHeightNormals ? vNormal : vWorld;
             texDx = dFdxCoarse(texWorld);
@@ -3199,6 +3209,8 @@ static partial class TerrainShaders
             uint normalHigh;
             vec4 puddleHollowRect;
             uint puddleHollow;
+            int subCutoutCount;
+            vec4 subCutouts[16];
         } terrain;
         #ifdef TERRAIN_FEEDBACK
         layout(std430, set = 2, binding = 1) buffer TerrainFeedbackBuffer
@@ -3286,6 +3298,8 @@ static partial class TerrainShaders
         ["uBloodCount"] = "terrain.bloodCount",
         ["uBloodCellSize"] = "terrain.bloodCellSize",
         ["uBloodCells"] = "terrain.bloodCells",
+        ["uSubCutoutCount"] = "terrain.subCutoutCount",
+        ["uSubCutouts"] = "terrain.subCutouts",
         ["uHeight"] = "textures2DArray[terrain.height]",
         ["uParallax"] = "terrain.parallax",
         ["uDisplace"] = "terrain.displace",
@@ -4123,7 +4137,7 @@ static partial class TerrainShaders
 /// The C# side of <see cref="TerrainShaders.ConstantsBlock"/> (std140; offsets checked against the reflection by a test). GLSL bools are 32-bit (0 /
 /// 1).
 /// </summary>
-[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 1248)]
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 1504)]
 struct TerrainConstants
 {
     /// <summary>
@@ -4522,6 +4536,25 @@ struct TerrainConstants
     /// Bindless index of <c>uPuddleHollow</c> (<see cref="PuddleHollow"/>).
     /// </summary>
     [System.Runtime.InteropServices.FieldOffset(1232)] public uint PuddleHollow;
+
+    /// <summary>
+    /// <c>uSubCutoutCount</c>: active subterranean terrain cutout boxes (0..16).
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1236)] public int SubCutoutCount;
+
+    /// <summary>
+    /// <c>uSubCutouts</c>: world-space (minX, minZ, maxX, maxZ) rectangles for <see cref="Meitou.Data.World.SubterraneanVolumeKind.TerrainCutout"/>.
+    /// </summary>
+    [System.Runtime.InteropServices.FieldOffset(1248)] public SubCutouts SubCutouts;
+}
+
+/// <summary>
+/// The cutout rectangles of <see cref="TerrainConstants.SubCutouts"/> (std140 <c>vec4[16]</c>).
+/// </summary>
+[System.Runtime.CompilerServices.InlineArray(16)]
+struct SubCutouts
+{
+    System.Numerics.Vector4 _rect;
 }
 
 /// <summary>

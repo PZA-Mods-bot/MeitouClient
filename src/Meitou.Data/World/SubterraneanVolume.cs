@@ -194,4 +194,22 @@ public sealed class SubterraneanVolumes
             if ((v.Kind & SubterraneanVolumeKind.UndergroundVolume) != 0 && v.Contains(point)) return true;
         return false;
     }
+
+    /// <summary>
+    /// When (<paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/>) lies inside an <see cref="SubterraneanVolumeKind.UndergroundVolume"/>,
+    /// outputs the lowest <see cref="SubterraneanVolume.Min"/> Y across matching volumes so the camera can descend below the overworld terrain.
+    /// </summary>
+    public bool TryGetUndergroundFloor(float x, float y, float z, out float floorY)
+    {
+        floorY = float.MaxValue;
+        bool hit = false;
+        foreach (var v in _all)
+        {
+            if ((v.Kind & SubterraneanVolumeKind.UndergroundVolume) == 0) continue;
+            if (x < v.Min.X || x > v.Max.X || y < v.Min.Y || y > v.Max.Y || z < v.Min.Z || z > v.Max.Z) continue;
+            if (v.Min.Y < floorY) floorY = v.Min.Y;
+            hit = true;
+        }
+        return hit;
+    }
 }

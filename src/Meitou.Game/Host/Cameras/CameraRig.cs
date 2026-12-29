@@ -54,6 +54,7 @@ public sealed class CameraRig
     /// </summary>
     public float EyeGroundAt(float x, float z, float eyeY) =>
         BasementFloors?.Invoke(x, z) is { } basement ? basement
+        : TerrainEditLayer.Shared.Volumes.TryGetUndergroundFloor(x, eyeY, z, out float underground) ? underground
         : MathF.Max(_ground(x, z), GroundAt(x, z, eyeY + KenshiCamera.FeatureRayLift));
 
     /// <summary>

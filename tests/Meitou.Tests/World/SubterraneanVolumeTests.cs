@@ -91,4 +91,21 @@ public sealed class SubterraneanVolumeTests
         layer.PublishVolumes(SubterraneanVolumes.Empty);
         Assert.True(layer.Volumes.IsEmpty);
     }
+
+    [Fact]
+    public void UndergroundVolumeProvidesFloorForCameraDescent()
+    {
+        var upper = new SubterraneanVolume("mod/upper", new Vector3(0, 40, 0), new Vector3(200, 120, 200), SubterraneanVolumeKind.UndergroundVolume);
+        var lower = new SubterraneanVolume("mod/lower", new Vector3(50, -30, 50), new Vector3(150, 80, 150), SubterraneanVolumeKind.UndergroundVolume);
+        var vols = SubterraneanVolumes.Empty.With(upper).With(lower);
+
+        Assert.True(vols.TryGetUndergroundFloor(100, 60, 100, out float deepFloor));
+        Assert.Equal(-30f, deepFloor);
+
+        Assert.True(vols.TryGetUndergroundFloor(20, 60, 20, out float upperFloor));
+        Assert.Equal(40f, upperFloor);
+
+        Assert.False(vols.TryGetUndergroundFloor(100, 150, 100, out _));
+        Assert.False(vols.TryGetUndergroundFloor(300, 60, 300, out _));
+    }
 }
