@@ -3535,7 +3535,13 @@ static partial class TerrainShaders
         // one value, where the rasteriser's own depth may round another way.
         string ownDepth = TerrainPrepassDepth.Enabled ? "    gl_FragDepth = gl_FragCoord.z;\n" : "";
         string value = depthOnly ? "vec4(gl_FragCoord.z, 0.0, 0.0, 0.0)" : "vec4(vNormal - vWorld, gl_FragCoord.z)";
-        string text = "#version 330 core\nin vec3 vWorld;\nin vec3 vNormal;\nout vec4 fragColour;\nvoid main()\n{\n"
+        string text = "#version 330 core\nin vec3 vWorld;\nin vec3 vNormal;\n"
+            + "uniform int uSubCutoutCount;\nuniform vec4 uSubCutouts[16];\n"
+            + "out vec4 fragColour;\nvoid main()\n{\n"
+            + "    if (uSubCutoutCount > 0)\n    {\n        for (int ci = 0; ci < uSubCutoutCount; ci++)\n        {\n"
+            + "            vec4 cr = uSubCutouts[ci];\n"
+            + "            if (vWorld.x >= cr.x && vWorld.x <= cr.z && vWorld.z >= cr.y && vWorld.z <= cr.w) discard;\n"
+            + "        }\n    }\n"
             + $"    fragColour = {value};\n" + ownDepth + "}\n";
 
         return Native(interiorCut ? InteriorMaskRenderer.WithCut(text) : text);
@@ -4062,7 +4068,11 @@ static partial class TerrainShaders
     /// </summary>
     public static string PrepassFragmentNative(bool interiorCut = false)
     {
-        const string empty = "#version 330 core\nvoid main()\n{\n}\n";
+        const string empty = "#version 330 core\nin vec3 vWorld;\nuniform int uSubCutoutCount;\nuniform vec4 uSubCutouts[16];\nvoid main()\n{\n"
+            + "    if (uSubCutoutCount > 0)\n    {\n        for (int ci = 0; ci < uSubCutoutCount; ci++)\n        {\n"
+            + "            vec4 cr = uSubCutouts[ci];\n"
+            + "            if (vWorld.x >= cr.x && vWorld.x <= cr.z && vWorld.z >= cr.y && vWorld.z <= cr.w) discard;\n"
+            + "        }\n    }\n}\n";
         return Native(interiorCut ? InteriorMaskRenderer.WithCut(empty) : empty);
     }
 
