@@ -4,10 +4,12 @@ using System.Numerics;
 using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Data.Gameplay.Bodies;
+using Meitou.Data.World;
 using Meitou.Game.DevTools.Agents;
 using Meitou.Game.Host;
 using Meitou.Game.Rendering.Overlays;
 using Meitou.Simulation;
+using Meitou.Simulation.Ground;
 using Meitou.Simulation.Population;
 using Meitou.Simulation.Towns;
 using SilkKey = Silk.NET.Input.Key;
@@ -465,6 +467,9 @@ sealed class DevConsoleHost(GameHost host)
 
         Add("tp", "tp <x> <z> | tp <town name or number>", "teleport the selected characters to world X Z, or to a town (a placed town or a "
             + "player outpost: name or its start, ignoring case, or its number from towns; the town's centre)", ConsoleTp, ConsoleTownNames);
+
+        Add("cutout", "cutout [radius] | cutout clear", "place a subterranean test volume (TerrainCutout + DryVolume + UndergroundVolume) "
+            + "at the camera target with half-width <radius> in world units (default 60 = 6 m), or clear it", ConsoleCutout);
 
         Add("kill", "kill [--id <c:slot.gen>] | kill --radius <m> [<x> <z>] [--animals]", "kill the selected characters, or the one given by --id; "
             + "--radius kills every living character within <m> metres (max 2000) of X Z, or of the selected (else first) squad member, "
@@ -1058,6 +1063,35 @@ sealed class DevConsoleHost(GameHost host)
         Report(con, host.DebugMenu.DebugApply(DebugMenu.DebugRow.Teleport, "", at: town.Position),
             $" ({town.Name}){(others.Count > 0 ? $"; also matches {string.Join(", ", others)}" : "")}");
         if (!host.DebugMenu.DebugFailed) host.DebugMenu.CentreCameraOn(town.Position.X, town.Position.Z);
+    }
+
+    /// <summary>
+    /// The <c>cutout</c> command (usage and help at its registration in <see cref="RegisterConsoleCommands"/>).
+    /// </summary>
+    void ConsoleCutout(IReadOnlyList<string> args, DevConsole con)
+    {
+        if (!Need(args, 0, 1, Self("cutout"))) return;
+        const string id = "dev:cutout";
+        if (args.Count == 1 && args[0].Equals("clear", StringComparison.OrdinalIgnoreCase))
+        {
+            Send(t => new RemoveSubterraneanVolume(id) { Tick = t });
+            con.Print("cutout cleared");
+            return;
+        }
+
+        float radius = 60f;
+        if (args.Count == 1 && (!float.TryParse(args[0], NumberStyles.Float, CultureInfo.InvariantCulture, out radius) || radius < 5f || radius > 2000f))
+        {
+            con.Error("cutout: radius must be 5..2000 (world units, 10 = 1 m), or 'clear'");
+            return;
+        }
+
+        var c = host.Camera.Target;
+        var min = new Vector3(c.X - radius, c.Y - 250f, c.Z - radius);
+        var max = new Vector3(c.X + radius, c.Y + 80f, c.Z + radius);
+        var vol = new SubterraneanVolume(id, min, max, SubterraneanVolumeKind.All);
+        Send(t => new SetSubterraneanVolume(vol) { Tick = t });
+        con.Print($"cutout placed at ({c.X:F0}, {c.Y:F0}, {c.Z:F0}) radius={radius:F0} ({radius / 10f:F1} m) [TerrainCutout|DryVolume|UndergroundVolume]");
     }
 
     /// <summary>
