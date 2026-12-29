@@ -164,6 +164,11 @@ public sealed class SaveGame
     public byte[]? TerrainPatches { get; set; }
 
     /// <summary>
+    /// The bytes of <c>meitou-subterranean.dat</c> (the subterranean volumes in force, <see cref="SaveSubterraneanVolumes"/>); null when none.
+    /// </summary>
+    public byte[]? SubterraneanVolumes { get; set; }
+
+    /// <summary>
     /// The bytes of <c>meitou-dead-ends.dat</c> (<see cref="SaveDeadEnds"/>); null when the save has none.
     /// </summary>
     public byte[]? DeadEnds { get; set; }
@@ -316,6 +321,7 @@ public sealed class SaveGame
         if (folder.Exists(SaveFolder.LootRecoveryName)) LootRecovery = folder.ReadAllBytes(SaveFolder.LootRecoveryName);
         if (folder.Exists(SaveFolder.LastingIdsName)) LastingIds = folder.ReadAllBytes(SaveFolder.LastingIdsName);
         if (folder.Exists(SaveFolder.TerrainPatchesName)) TerrainPatches = folder.ReadAllBytes(SaveFolder.TerrainPatchesName);
+        if (folder.Exists(SaveFolder.SubterraneanVolumesName)) SubterraneanVolumes = folder.ReadAllBytes(SaveFolder.SubterraneanVolumesName);
         if (folder.Exists(SaveFolder.DeadEndsName)) DeadEnds = folder.ReadAllBytes(SaveFolder.DeadEndsName);
         if (folder.Exists(SaveFolder.MapPatchesName)) MapPatches = folder.ReadAllBytes(SaveFolder.MapPatchesName);
         Clans = SaveClans.Read(folder, Problems);
@@ -500,6 +506,7 @@ public sealed class SaveGame
         copy.LootRecovery = LootRecovery?.ToArray();
         copy.LastingIds = LastingIds?.ToArray();
         copy.TerrainPatches = TerrainPatches?.ToArray();
+        copy.SubterraneanVolumes = SubterraneanVolumes?.ToArray();
         copy.DeadEnds = DeadEnds?.ToArray();
         copy.MapPatches = MapPatches?.ToArray();
         copy.Clans = Clans?.Clone();

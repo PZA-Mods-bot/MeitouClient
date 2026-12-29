@@ -89,6 +89,7 @@ public sealed partial class SaveFolder
     /// Meitou's terrain patch file at the save's root (docs/game/terrain-patches.md, <see cref="SaveTerrainPatches"/>); the original ignores it.
     /// </summary>
     public const string TerrainPatchesName = "meitou-terrain.dat";
+    public const string SubterraneanVolumesName = "meitou-subterranean.dat";
 
     /// <summary>
     /// Meitou's file of the dead ends the player's groups have found (<see cref="SaveDeadEnds"/>); the original ignores it.

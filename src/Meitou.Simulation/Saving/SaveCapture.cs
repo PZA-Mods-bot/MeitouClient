@@ -220,6 +220,7 @@ public static partial class SaveCapture
             options.HandlesWritten?.Invoke(pass.Handles);
             game.LastingIds = world.LastingIds.Write(game, pass.ColdHandles);
             game.TerrainPatches = world.Terrain.Write();
+            game.SubterraneanVolumes = world.Terrain.WriteVolumes();
             game.DeadEnds = world.DeadEnds.Write();
             game.MapPatches = world.Maps.Write();
             if (world.MapFeatures.Write() is { } features) game.LevelEditorFiles["features.dat"] = features;

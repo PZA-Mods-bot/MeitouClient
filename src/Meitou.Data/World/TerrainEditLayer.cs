@@ -75,4 +75,30 @@ public sealed class TerrainEditLayer
     static bool Same(MapPatches a, MapPatches b) => ReferenceEquals(a, b) || (a.Count == b.Count && a.Hash == b.Hash);
 
     #endregion
+
+    #region Subterranean volumes
+
+    /// <summary>
+    /// The subterranean volumes in force (terrain cutouts, dry volumes, underground hints).
+    /// </summary>
+    volatile SubterraneanVolumes _volumes = SubterraneanVolumes.Empty;
+
+    /// <summary>
+    /// The subterranean volumes in force; a reader takes it once per read.
+    /// </summary>
+    public SubterraneanVolumes Volumes => _volumes;
+
+    /// <summary>
+    /// Puts <paramref name="volumes"/> in force, unless the same set already is (<see cref="SubterraneanVolumes.Hash"/>).
+    /// </summary>
+    public void PublishVolumes(SubterraneanVolumes volumes)
+    {
+        ArgumentNullException.ThrowIfNull(volumes);
+        var current = _volumes;
+        if (ReferenceEquals(current, volumes) || (current.Count == volumes.Count && current.Hash == volumes.Hash)) return;
+
+        _volumes = volumes;
+    }
+
+    #endregion
 }

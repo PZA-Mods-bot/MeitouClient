@@ -2970,6 +2970,7 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     internal static int WaterStateAt(IWalkability walk, Vector3 at, CharacterCold cold)
     {
         if (cold.Race is not { } race || !cold.CarriedBy.IsNone) return 0;
+        if (Meitou.Data.World.TerrainEditLayer.Shared.Volumes.IsDry(at)) return 0;
 
         float standY = at.Y <= WorldWater.Height + Speed.WaterSlack ? MathF.Min(at.Y, walk.WaterBed(at.X, at.Z, at.Y)) : at.Y;
         return Speed.WaterState(standY, 1, race.Swims);

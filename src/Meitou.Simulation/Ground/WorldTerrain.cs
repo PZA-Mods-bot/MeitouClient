@@ -16,6 +16,16 @@ public sealed record SetTerrainPatch(TerrainPatch Patch) : SimCommand;
 public sealed record RemoveTerrainPatch(string Id) : SimCommand;
 
 /// <summary>
+/// Puts <see cref="Volume"/> in force: replaces an existing subterranean volume with the same id, else appends.
+/// </summary>
+public sealed record SetSubterraneanVolume(SubterraneanVolume Volume) : SimCommand;
+
+/// <summary>
+/// Removes the subterranean volume <see cref="Id"/> from force.
+/// </summary>
+public sealed record RemoveSubterraneanVolume(string Id) : SimCommand;
+
+/// <summary>
 /// The world's terrain patches (docs/game/terrain-patches.md; Meitou's): raw heightmap samples that stand in for the ground's, set by
 /// <see cref="SetTerrainPatch"/> and <see cref="RemoveTerrainPatch"/> in the serial inputs, hashed, and kept with the save
 /// (<see cref="SaveTerrainPatches"/>). The world in play publishes them to the layer every heightmap reader follows (<see cref="PublishTo"/>), so the
@@ -27,6 +37,29 @@ public sealed class WorldTerrain
     /// The most patches a world holds; a patch past it is not set.
     /// </summary>
     public const int MaxPatches = SaveTerrainPatches.MaxPatches;
+
+    /// <summary>
+    /// The most subterranean volumes a world holds; a volume past it is not set.
+    /// </summary>
+    public const int MaxVolumes = SaveSubterraneanVolumes.MaxVolumes;
+
+    /// <summary>
+    /// The subterranean volumes in force, oldest first.
+    /// </summary>
+    public SubterraneanVolumes Volumes
+    {
+        get;
+        private set
+        {
+            field = value;
+            VolumeRevision++;
+        }
+    } = SubterraneanVolumes.Empty;
+
+    /// <summary>
+    /// How often <see cref="Volumes"/> was replaced.
+    /// </summary>
+    public long VolumeRevision { get; private set; }
 
     /// <summary>
     /// The patches in force, oldest first.
@@ -78,6 +111,7 @@ public sealed class WorldTerrain
     {
         Layer = layer;
         layer?.Publish(Patches);
+        layer?.PublishVolumes(Volumes);
     }
 
     /// <summary>
@@ -86,18 +120,30 @@ public sealed class WorldTerrain
     internal void Take(IReadOnlyList<SimCommand> commands)
     {
         var patches = Patches;
+        var volumes = Volumes;
         foreach (var command in commands)
         {
             if (command is SetTerrainPatch set && (patches.Count < MaxPatches || patches.Find(set.Patch.Id) is not null))
                 patches = patches.With(set.Patch);
             else if (command is RemoveTerrainPatch remove)
                 patches = patches.Without(remove.Id);
+            else if (command is SetSubterraneanVolume setVol && (volumes.Count < MaxVolumes || volumes.Find(setVol.Volume.Id) is not null))
+                volumes = volumes.With(setVol.Volume);
+            else if (command is RemoveSubterraneanVolume removeVol)
+                volumes = volumes.Without(removeVol.Id);
         }
 
-        if (ReferenceEquals(patches, Patches)) return;
+        if (!ReferenceEquals(patches, Patches))
+        {
+            Patches = patches;
+            Layer?.Publish(patches);
+        }
 
-        Patches = patches;
-        Layer?.Publish(patches);
+        if (!ReferenceEquals(volumes, Volumes))
+        {
+            Volumes = volumes;
+            Layer?.PublishVolumes(volumes);
+        }
     }
 
     /// <summary>
@@ -145,6 +191,8 @@ public sealed class WorldTerrain
     {
         hasher.Add(Patches.Count);
         hasher.Add(Patches.Hash);
+        hasher.Add(Volumes.Count);
+        hasher.Add(Volumes.Hash);
     }
 
     /// <summary>
@@ -160,6 +208,22 @@ public sealed class WorldTerrain
         var read = SaveTerrainPatches.Read(file);
         Patches = read ?? TerrainPatches.Empty;
         Layer?.Publish(Patches);
+        return read is not null;
+    }
+
+    /// <summary>
+    /// The save's subterranean volumes file (<see cref="SaveSubterraneanVolumes"/>); null when no volume is in force.
+    /// </summary>
+    public byte[]? WriteVolumes() => SaveSubterraneanVolumes.Write(Volumes);
+
+    /// <summary>
+    /// Puts in force the subterranean volumes of a save's <paramref name="file"/> (none when null) and publishes them; false when unreadable.
+    /// </summary>
+    public bool LoadVolumes(byte[]? file)
+    {
+        var read = SaveSubterraneanVolumes.Read(file);
+        Volumes = read ?? SubterraneanVolumes.Empty;
+        Layer?.PublishVolumes(Volumes);
         return read is not null;
     }
 }

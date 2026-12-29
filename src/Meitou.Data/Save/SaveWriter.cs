@@ -148,6 +148,8 @@ public sealed class SaveWriter(SaveGame game)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.LootRecoveryName), _game.LootRecovery);
         if (_game.TerrainPatches is not null)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.TerrainPatchesName), _game.TerrainPatches);
+        if (_game.SubterraneanVolumes is not null)
+            File.WriteAllBytes(Path.Combine(work, SaveFolder.SubterraneanVolumesName), _game.SubterraneanVolumes);
         if (_game.DeadEnds is not null)
             File.WriteAllBytes(Path.Combine(work, SaveFolder.DeadEndsName), _game.DeadEnds);
         if (_game.MapPatches is not null)

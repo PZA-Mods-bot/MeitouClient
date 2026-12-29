@@ -236,6 +236,8 @@ public static class SaveLoader
     {
         if (!world.Terrain.Load(save.TerrainPatches))
             loaded.Notes.Add($"{SaveFolder.TerrainPatchesName} could not be read; the ground is as the world was made.");
+        if (!world.Terrain.LoadVolumes(save.SubterraneanVolumes))
+            loaded.Notes.Add($"{SaveFolder.SubterraneanVolumesName} could not be read; no subterranean volumes loaded.");
         if (!world.Maps.Load(save.MapPatches))
             loaded.Notes.Add($"{SaveFolder.MapPatchesName} could not be read; the maps are as the world was made.");
         if (!world.MapFeatures.Load(save.LevelEditorFiles.GetValueOrDefault("features.dat")))

@@ -85,6 +85,59 @@ public sealed class ModTerrain
 
     #endregion
 
+    #region Subterranean volumes
+
+    /// <summary>
+    /// The most subterranean volumes a world holds (of every mod together); a volume past it is not set.
+    /// </summary>
+    public const int MaxVolumes = WorldTerrain.MaxVolumes;
+
+    /// <summary>
+    /// Queues <paramref name="volume"/> for the running world under its id (prefixed with the mod's id). False before the first world.
+    /// </summary>
+    public bool SetVolume(SubterraneanVolume volume)
+    {
+        ArgumentNullException.ThrowIfNull(volume);
+        if (_world() is not { } world) return false;
+
+        world.Commands.Enqueue(new SetSubterraneanVolume(volume.WithId(_prefix + volume.Id)) { Tick = world.Tick });
+        return true;
+    }
+
+    /// <summary>
+    /// Queues the removal of the mod's subterranean volume <paramref name="id"/> from the running world. False before the first world.
+    /// </summary>
+    public bool RemoveVolume(string id)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        if (_world() is not { } world) return false;
+
+        world.Commands.Enqueue(new RemoveSubterraneanVolume(_prefix + id) { Tick = world.Tick });
+        return true;
+    }
+
+    /// <summary>
+    /// The ids of the mod's subterranean volumes in force in the running world (without the mod's prefix), oldest first.
+    /// </summary>
+    public IReadOnlyList<string> VolumeIds =>
+        [.. (_world()?.Terrain.Volumes.All ?? []).Where(v => v.Id.StartsWith(_prefix, StringComparison.Ordinal)).Select(v => v.Id[_prefix.Length..])];
+
+    /// <summary>
+    /// The mod's subterranean volume <paramref name="id"/> in force in the running world (without the prefix), or null.
+    /// </summary>
+    public SubterraneanVolume? FindVolume(string id) => _world()?.Terrain.Volumes.Find(_prefix + id)?.WithId(id);
+
+    /// <summary>Whether world (<paramref name="x"/>, <paramref name="z"/>) is covered by a terrain cutout volume.</summary>
+    public bool IsCutout(float x, float z) => TerrainEditLayer.Shared.Volumes.IsCutout(x, z);
+
+    /// <summary>Whether <paramref name="point"/> lies inside a dry volume (suppresses the global <c>Y = 100</c> water plane).</summary>
+    public bool IsDry(System.Numerics.Vector3 point) => TerrainEditLayer.Shared.Volumes.IsDry(point);
+
+    /// <summary>Whether <paramref name="point"/> lies inside an underground volume (camera/weather/lighting hint).</summary>
+    public bool IsUnderground(System.Numerics.Vector3 point) => TerrainEditLayer.Shared.Volumes.IsUnderground(point);
+
+    #endregion
+
     #region Reading the ground
 
     /// <summary>
