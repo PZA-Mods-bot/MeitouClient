@@ -46,7 +46,8 @@ internal sealed partial class ZoneGeometryGatherer
         int cols = (c1 - c0 + step - 1) / step + 1;
         int rows = (r1 - r0 + step - 1) / step + 1;
         var win = _map.ReadWindow(c0, r0, cols, rows, step);
-
+        var volumes = _map.Edits?.Volumes ?? SubterraneanVolumes.Empty;
+        bool hasVolumes = !volumes.IsEmpty;
         var ground = new Vector3[cols * rows];
         for (int j = 0; j < rows; j++)
             for (int i = 0; i < cols; i++)
@@ -63,8 +64,8 @@ internal sealed partial class ZoneGeometryGatherer
 
                 // Cut from the cell's (i, j) corner to (i + 1, j + 1): the original's outlines follow this diagonal
                 // (docs/game/pathfinding.md, "Terrain").
-                AddTerrainTriangle(g, a, c, d);
-                AddTerrainTriangle(g, a, d, b);
+                AddTerrainTriangle(g, a, c, d, volumes, hasVolumes);
+                AddTerrainTriangle(g, a, d, b, volumes, hasVolumes);
             }
         }
     }
@@ -73,8 +74,21 @@ internal sealed partial class ZoneGeometryGatherer
     /// Adds one triangle of the ground (<paramref name="p"/>, <paramref name="q"/>, <paramref name="r"/>, at their real heights): ground where it is
     /// dry, the water's surface where it lies under it, both parts where the water level crosses it.
     /// </summary>
-    static void AddTerrainTriangle(ZoneGeometry g, Vector3 p, Vector3 q, Vector3 r)
+    static void AddTerrainTriangle(ZoneGeometry g, Vector3 p, Vector3 q, Vector3 r, SubterraneanVolumes volumes, bool hasVolumes)
     {
+        if (hasVolumes)
+        {
+            var center = (p + q + r) * (1f / 3f);
+            if (volumes.IsCutout(center.X, center.Z)) return;
+            if (volumes.IsDry(center))
+            {
+                var dryNormal = Vector3.Normalize(Vector3.Cross(q - p, r - p));
+                byte dryArea = dryNormal.Y >= TerrainWalkableNormalY ? NavArea.Ground : NavArea.Null;
+                AddDry(g, p, q, r, dryArea);
+                return;
+            }
+        }
+
         const float water = WorldWater.Height;
         if (p.Y <= water && q.Y <= water && r.Y <= water)
         {

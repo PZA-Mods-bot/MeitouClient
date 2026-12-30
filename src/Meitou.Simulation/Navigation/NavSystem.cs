@@ -84,8 +84,10 @@ public sealed class NavSystem : IDisposable
         };
         _terrainSeen = TerrainEditLayer.Shared.Current;
         _mapsSeen = TerrainEditLayer.Shared.Maps;
+        _volumesSeen = TerrainEditLayer.Shared.Volumes;
         Runtime.Terrain.Publish(_terrainSeen);
         Runtime.Terrain.PublishMaps(_mapsSeen);
+        Runtime.Terrain.PublishVolumes(_volumesSeen);
         _service = new NavMeshService(install, db, levels, Walkability, settings, cache, Runtime);
         Walkability.KeepStanding = _service.KeepAt;
         Walkability.DoorGeometry = new NavDoorGeometry(install, db);
@@ -254,6 +256,11 @@ public sealed class NavSystem : IDisposable
     GroundMaps _mapsSeen;
 
     /// <summary>
+    /// The game's subterranean volumes <see cref="FollowTerrain"/> last took up.
+    /// </summary>
+    SubterraneanVolumes _volumesSeen;
+
+    /// <summary>
     /// Serialises the long-range grid's terrain reads and updates.
     /// </summary>
     readonly object _routeTerrainGate = new();
@@ -272,7 +279,7 @@ public sealed class NavSystem : IDisposable
         var layer = TerrainEditLayer.Shared;
         lock (_terrainGate)
         {
-            if (ReferenceEquals(_terrainSeen, layer.Current) && ReferenceEquals(_mapsSeen, layer.Maps)) return;
+            if (ReferenceEquals(_terrainSeen, layer.Current) && ReferenceEquals(_mapsSeen, layer.Maps) && ReferenceEquals(_volumesSeen, layer.Volumes)) return;
         }
 
         var zones = new HashSet<ZoneCoordinate>();
@@ -498,14 +505,17 @@ public sealed class NavSystem : IDisposable
         zones.UnionWith(Runtime.Shapes.DiffZones(shapes));
         TerrainPatches seen;
         GroundMaps mapsSeen;
+        SubterraneanVolumes volumesSeen;
+        var volumes = TerrainEditLayer.Shared.Volumes;
         lock (_terrainGate)
-            (seen, mapsSeen) = (_terrainSeen, _mapsSeen);
+            (seen, mapsSeen, volumesSeen) = (_terrainSeen, _mapsSeen, _volumesSeen);
         if (!ReferenceEquals(seen, terrain)) zones.UnionWith(ZonesUnder(terrain.ChangedSince(seen)));
         if (!ReferenceEquals(mapsSeen, maps))
         {
             zones.UnionWith(FoliageMapReach.ChangedSince(maps, mapsSeen));
             AddClearZones(zones, maps.Clear, mapsSeen.Clear);
         }
+        if (!ReferenceEquals(volumesSeen, volumes)) zones.UnionWith(volumes.ChangedZones(volumesSeen));
 
         return zones;
     }
@@ -565,21 +575,26 @@ public sealed class NavSystem : IDisposable
     {
         var current = TerrainEditLayer.Shared.Current;
         var maps = TerrainEditLayer.Shared.Maps;
+        var volumes = TerrainEditLayer.Shared.Volumes;
         TerrainPatches seen;
         GroundMaps mapsSeen;
+        SubterraneanVolumes volumesSeen;
         lock (_terrainGate)
         {
-            (seen, mapsSeen) = (_terrainSeen, _mapsSeen);
+            (seen, mapsSeen, volumesSeen) = (_terrainSeen, _mapsSeen, _volumesSeen);
             terrainChanged = !ReferenceEquals(seen, current);
-            if (!terrainChanged && ReferenceEquals(mapsSeen, maps)) return false;
+            bool volumesChanged = !ReferenceEquals(volumesSeen, volumes);
+            if (!terrainChanged && ReferenceEquals(mapsSeen, maps) && !volumesChanged) return false;
 
-            (_terrainSeen, _mapsSeen) = (current, maps);
+            (_terrainSeen, _mapsSeen, _volumesSeen) = (current, maps, volumes);
             Runtime.Terrain.Publish(current);
             Runtime.Terrain.PublishMaps(maps);
+            Runtime.Terrain.PublishVolumes(volumes);
         }
 
         zones.UnionWith(ZonesUnder(current.ChangedSince(seen)));
         zones.UnionWith(FoliageMapReach.ChangedSince(maps, mapsSeen));
+        if (!ReferenceEquals(volumesSeen, volumes)) zones.UnionWith(volumes.ChangedZones(volumesSeen));
         if (!ReferenceEquals(maps.Clear, mapsSeen.Clear))
         {
             AddClearZones(zones, maps.Clear, mapsSeen.Clear);

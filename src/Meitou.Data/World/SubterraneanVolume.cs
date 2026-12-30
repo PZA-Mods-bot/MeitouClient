@@ -212,4 +212,44 @@ public sealed class SubterraneanVolumes
         }
         return hit;
     }
+
+    /// <summary>
+    /// The zones whose terrain or water geometry changed between <paramref name="before"/> and this set (every zone touched by a volume that was
+    /// added, removed, or had its bounds or kind changed, padded by <paramref name="margin"/> world units for tile borders).
+    /// </summary>
+    public HashSet<ZoneCoordinate> ChangedZones(SubterraneanVolumes before, float margin = 64f)
+    {
+        var zones = new HashSet<ZoneCoordinate>();
+        if (ReferenceEquals(this, before) || (Count == before.Count && Hash == before.Hash)) return zones;
+
+        foreach (var v in _all)
+        {
+            var prev = before.Find(v.Id);
+            if (prev is null) AddZones(zones, v, margin);
+            else if (prev.Min != v.Min || prev.Max != v.Max || prev.Kind != v.Kind)
+            {
+                AddZones(zones, prev, margin);
+                AddZones(zones, v, margin);
+            }
+        }
+
+        foreach (var prev in before._all)
+        {
+            if (Find(prev.Id) is null) AddZones(zones, prev, margin);
+        }
+
+        return zones;
+    }
+
+    static void AddZones(HashSet<ZoneCoordinate> zones, SubterraneanVolume v, float margin)
+    {
+        var z0 = WorldLayout.ZoneOf(v.Min.X - margin, v.Min.Z - margin);
+        var z1 = WorldLayout.ZoneOf(v.Max.X + margin, v.Max.Z + margin);
+        int x0 = Math.Clamp(Math.Min(z0.X, z1.X), 0, WorldLayout.ZoneCount - 1);
+        int x1 = Math.Clamp(Math.Max(z0.X, z1.X), 0, WorldLayout.ZoneCount - 1);
+        int y0 = Math.Clamp(Math.Min(z0.Y, z1.Y), 0, WorldLayout.ZoneCount - 1);
+        int y1 = Math.Clamp(Math.Max(z0.Y, z1.Y), 0, WorldLayout.ZoneCount - 1);
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) zones.Add(new ZoneCoordinate(x, y));
+    }
 }

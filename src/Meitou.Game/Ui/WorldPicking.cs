@@ -19,6 +19,18 @@ sealed class WorldPicking(PlayerInterface player)
     public bool GroundHidden { get; set; }
 
     /// <summary>
+    /// Whether the terrain surface is cut out at world (x, z) by a <c>TerrainCutout</c> subterranean volume: rays pass through the cutout to
+    /// underground floors/meshes below instead of stopping on the discarded terrain.
+    /// </summary>
+    public Func<float, float, bool>? TerrainCut { get; set; }
+
+    /// <summary>
+    /// Whether a world-space point lies inside an <c>UndergroundVolume</c> below the overworld heightfield: a ray starting there does not
+    /// immediately stop on the overhead terrain.
+    /// </summary>
+    public Func<Vector3, bool>? Underground { get; set; }
+
+    /// <summary>
     /// The host's building-floor pick, limited to a distance (<see cref="FloorReach"/>).
     /// </summary>
     public Func<Vector3, Vector3, float, Vector3?>? BuildingMoveHit { get; set; }
@@ -309,14 +321,24 @@ sealed class WorldPicking(PlayerInterface player)
     {
         if (GroundHidden) return null;
 
-        if (AboveGround(origin, direction, 0) <= 0) return origin;
+        bool wasAbove = AboveGround(origin, direction, 0) > 0;
+        if (!wasAbove)
+        {
+            if (TerrainCut?.Invoke(origin.X, origin.Z) != true && Underground?.Invoke(origin) != true) return origin;
+        }
 
         float previous = 0;
         float step = 2;
         for (float t = step; t <= maxDistance; t += step)
         {
-            if (AboveGround(origin, direction, t) <= 0) return GroundBetween(origin, direction, previous, t);
+            bool above = AboveGround(origin, direction, t) > 0;
+            if (!above && wasAbove)
+            {
+                var hit = GroundBetween(origin, direction, previous, t);
+                if (TerrainCut?.Invoke(hit.X, hit.Z) != true) return hit;
+            }
 
+            wasAbove = above;
             previous = t;
             step = MathF.Max(2, t * 0.01f);
         }

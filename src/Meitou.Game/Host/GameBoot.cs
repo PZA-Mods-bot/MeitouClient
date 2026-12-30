@@ -550,6 +550,8 @@ sealed class GameBoot(GameHost host, NewGameStart? start) : IDisposable
         host.Player.Picking.BuildingMoveHit = (origin, direction, distance) =>
             host.ObjectSpace?.MoveHit(origin, direction, host.Interiors.ViewedFloorValue, distance);
         host.Player.Picking.CutGroundReach = (origin, direction, ground) => host.ActiveObjects?.CutGroundReach(origin, direction, ground);
+        host.Player.Picking.TerrainCut = (x, z) => TerrainEditLayer.Shared.Volumes.IsCutout(x, z);
+        host.Player.Picking.Underground = p => TerrainEditLayer.Shared.Volumes.IsUnderground(p);
         host.Player.Picking.SurfaceMoveHit = host.Interiors.SurfaceMoveHit;
         host.Player.Picking.CarrierHidden = host.Interiors.Carriers.Hides;
         host.Player.Picking.InteriorFaceHit = (origin, direction, distance) =>

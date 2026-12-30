@@ -108,4 +108,25 @@ public sealed class SubterraneanVolumeTests
         Assert.False(vols.TryGetUndergroundFloor(100, 150, 100, out _));
         Assert.False(vols.TryGetUndergroundFloor(300, 60, 300, out _));
     }
+
+    [Fact]
+    public void ChangedZonesDetectsAddedModifiedAndRemovedVolumes()
+    {
+        var v1 = new SubterraneanVolume("mod/cave", new Vector3(100, 0, 100), new Vector3(200, 100, 200), SubterraneanVolumeKind.TerrainCutout);
+        var added = SubterraneanVolumes.Empty.With(v1);
+        var expectedZone = WorldLayout.ZoneOf(150, 150);
+
+        Assert.Contains(expectedZone, added.ChangedZones(SubterraneanVolumes.Empty));
+        Assert.Empty(added.ChangedZones(added));
+
+        // Moving to another zone invalidates both old and new zones
+        var v2 = new SubterraneanVolume("mod/cave", new Vector3(10000, 0, 10000), new Vector3(10200, 100, 10200), SubterraneanVolumeKind.TerrainCutout);
+        var moved = added.With(v2);
+        var movedZones = moved.ChangedZones(added);
+        Assert.Contains(expectedZone, movedZones);
+        Assert.Contains(WorldLayout.ZoneOf(10100, 10100), movedZones);
+
+        // Removing invalidates the old zone
+        Assert.Contains(WorldLayout.ZoneOf(10100, 10100), moved.Without("mod/cave").ChangedZones(moved));
+    }
 }
