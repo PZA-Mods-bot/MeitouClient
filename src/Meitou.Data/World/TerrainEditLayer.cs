@@ -36,6 +36,20 @@ public sealed class TerrainEditLayer
         _current = patches;
     }
 
+    /// <summary>
+    /// Updates a local sub-rectangle of existing patch <paramref name="patchId"/> and publishes the delta so terrain streamers
+    /// re-read only the touched heightmap rectangle. Returns false if no patch with <paramref name="patchId"/> is currently published.
+    /// </summary>
+    public bool UpdatePatchRegion(string patchId, int localCol0, int localRow0, int width, int height, ReadOnlySpan<ushort> raw)
+    {
+        var current = _current;
+        if (current.Find(patchId) is null) return false;
+
+        var next = current.UpdateRegion(patchId, localCol0, localRow0, width, height, raw);
+        Publish(next);
+        return true;
+    }
+
     #region Map patches
 
     /// <summary>
