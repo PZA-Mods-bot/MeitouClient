@@ -12,9 +12,21 @@ namespace Meitou.Data.World;
 public static class WorldWater
 {
     /// <summary>
-    /// World height of the water surface everywhere (Verified, kenshi_x64.exe: set once when water is created).
+    /// World height of the water surface everywhere in vanilla (Verified, kenshi_x64.exe: set once when water is created).
+    /// Use <see cref="LevelAt"/> or <see cref="SeaLevel"/> to respect runtime overrides in <see cref="WaterLevelLayer.Shared"/>.
     /// </summary>
     public const float Height = 100f;
+
+    /// <summary>
+    /// Current global sea elevation from <see cref="WaterLevelLayer.Shared"/> (defaults to <see cref="Height"/>).
+    /// </summary>
+    public static float SeaLevel => WaterLevelLayer.Shared.SeaLevel;
+
+    /// <summary>
+    /// Current water surface elevation (world units) at (<paramref name="worldX"/>, <paramref name="worldZ"/>),
+    /// combining <see cref="SeaLevel"/> with any active <see cref="WaterLevelPatch"/>es.
+    /// </summary>
+    public static float LevelAt(float worldX, float worldZ) => WaterLevelLayer.Shared.LevelAt(worldX, worldZ);
 
     /// <summary>
     /// Edge length of the per-zone water planes (one zone) and of the distant water plane.

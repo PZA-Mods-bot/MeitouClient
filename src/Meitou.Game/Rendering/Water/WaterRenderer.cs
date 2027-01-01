@@ -149,9 +149,11 @@ public sealed unsafe class WaterRenderer : IDisposable
             vec4 swellHeights;    // the long waves' and the chop's significant heights (units)
             mat4 inverseViewProjection;
             uint scumIndex;
-            uint padScum1;
+            uint levelMap;        // optional 16-bit per-texel water-level patch (WaterLevelLayer; stand-in when vanilla)
             uint padScum2;
             uint padScum3;
+            vec4 levelRect;       // patch minX, minZ, 1/(maxX-minX), 1/(maxZ-minZ)
+            vec4 levelRange;      // baseHeight, heightSpan, active (1 or 0), 0
         } water;
 
         """;
@@ -159,7 +161,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <summary>
     /// The C# side of <see cref="ConstantsBlock"/> (std140).
     /// </summary>
-    [StructLayout(LayoutKind.Explicit, Size = 688)]
+    [StructLayout(LayoutKind.Explicit, Size = 720)]
     internal struct WaterConstants
     {
         /// <summary>
@@ -374,17 +376,25 @@ public sealed unsafe class WaterRenderer : IDisposable
         /// </summary>
         [FieldOffset(672)] public uint ScumIndex;
         /// <summary>
-        /// Padding to 688 bytes (16-byte std140 stride).
+        /// Optional 16-bit per-texel water-level patch bindless index (<see cref="WaterLevelLayer"/>; stand-in when inactive).
         /// </summary>
-        [FieldOffset(676)] public uint PadScum1;
+        [FieldOffset(676)] public uint LevelMap;
         /// <summary>
-        /// Padding to 688 bytes (16-byte std140 stride).
+        /// Padding to 16-byte std140 boundary.
         /// </summary>
         [FieldOffset(680)] public uint PadScum2;
         /// <summary>
-        /// Padding to 688 bytes (16-byte std140 stride).
+        /// Padding to 16-byte std140 boundary.
         /// </summary>
         [FieldOffset(684)] public uint PadScum3;
+        /// <summary>
+        /// Active water-level patch bounds: minX, minZ, 1/(maxX-minX), 1/(maxZ-minZ).
+        /// </summary>
+        [FieldOffset(688)] public Vector4 LevelRect;
+        /// <summary>
+        /// Active water-level patch height encoding: baseHeight, heightSpan, active (1 or 0), 0.
+        /// </summary>
+        [FieldOffset(704)] public Vector4 LevelRange;
     }
 
     /// <summary>
@@ -678,11 +688,24 @@ public sealed unsafe class WaterRenderer : IDisposable
         // One-tap bilinear sample of uShoreField (used for offshore reads and wide finite-difference gradients where bicubic is unnecessary).
         vec4 shoreFieldLinear(vec2 uv) { return textureLod(uShoreField, uv, 0.0); }
 
+        uniform sampler2D uWaterLevelMap;
+        uniform vec4 uWaterLevelRect;
+        uniform vec4 uWaterLevelRange;
+
+        float waterLevelAt(vec2 p)
+        {
+            if (uWaterLevelRange.z < 0.5) return uWaterHeight;
+            vec2 uv = (p - uWaterLevelRect.xy) * uWaterLevelRect.zw;
+            if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return uWaterHeight;
+            float s = textureLod(uWaterLevelMap, uv, 0.0).r;
+            return s > 0.0 ? max(uWaterHeight, uWaterLevelRange.x + s * uWaterLevelRange.y) : uWaterHeight;
+        }
+
         Shore shoreAt(vec2 p)
         {
             Shore r;
             float travel = 0.0;   // the swell's arrival time here (seconds)
-            r.depth = uWaterHeight - terrainHeight(p);
+            r.depth = waterLevelAt(p) - terrainHeight(p);
             r.dist = 1.0e6; r.dir = vec2(0.0); r.open = 0.0; r.flow = vec2(0.0); r.speed = 0.0; r.prop = vec2(1.0, 0.0); r.swell = 0.0;
             // Rivers (the baked map, 144 units a texel): the weight, the coarse direction downstream and the width.
             vec4 rv = textureLod(uRiverMap, (p + uHalfWorld) / (2.0 * uHalfWorld), 0.0);
@@ -926,7 +949,7 @@ public sealed unsafe class WaterRenderer : IDisposable
             float radius = r > 1.0e5 ? uExtent : max(r - h * h / (4.0 * max(r, 1.0e-6)), 0.0);
             vec2 p = uCentre + (r > 0.0 ? aXZ / r * radius : vec2(0.0));
             float spacing = max(sqrt(radius * radius + h * h), 1.0) * uGridStep;
-            vec3 w = vec3(p.x, uWaterHeight, p.y);
+            vec3 w = vec3(p.x, waterLevelAt(p), p.y);
             float dist = distance(w, uEye);
             bool inside = max(abs(p.x), abs(p.y)) < uHalfWorld;
             if (dist < uWaveFade.w && inside && r < 1.0e5)
@@ -2359,6 +2382,9 @@ public sealed unsafe class WaterRenderer : IDisposable
         ["uScumMap"] = "textures2DArray[water.scumMap]",
         ["uScumNormal"] = "textures2DArray[water.scumNormal]",
         ["uScumIndex"] = "textures2D[water.scumIndex]",
+        ["uWaterLevelMap"] = "textures2D[water.levelMap]",
+        ["uWaterLevelRect"] = "water.levelRect",
+        ["uWaterLevelRange"] = "water.levelRange",
     };
 
     /// <summary>
@@ -2469,7 +2495,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// within it), so from there on, nowhere nearer the eye than the surface can stand, the rings are as far apart as the grid's step times their
     /// distance to the eye.
     /// </summary>
-    float GridHeight(Vector3 eye) => MathF.Max(eye.Y - WorldWater.Height - GridReach(), 0);
+    float GridHeight(Vector3 eye) => MathF.Max(eye.Y - WorldWater.LevelAt(eye.X, eye.Z) - GridReach(), 0);
 
     /// <summary>
     /// The water's maps: colour, flow, normal, parameters A and B, rain ripples, foam (Meitou), river and scum index, in the order of
@@ -2558,7 +2584,14 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <summary>
     /// The bindless entries of the ocean's maps, the shore field, the reflection, the refraction, the heightmaps, the scene depth copy and the scum arrays.
     /// </summary>
-    readonly BindlessTexture _oceanMap, _shoreMap, _reflectionMap, _refractionMap, _heightCoarse, _heightFine, _sceneDepthMap, _rippleMap, _wakeMap, _scumMap, _scumNormal;
+    readonly BindlessTexture _oceanMap, _shoreMap, _reflectionMap, _refractionMap, _heightCoarse, _heightFine, _sceneDepthMap, _rippleMap, _wakeMap, _scumMap, _scumNormal, _levelMap;
+
+    /// <summary>
+    /// Lazily allocated 16-bit water-level texture uploaded from <see cref="WaterLevelLayer.Shared"/> when patches are active.
+    /// </summary>
+    GpuTexture? _levelTexture;
+    long _levelVersion = -1;
+    Vector4 _levelRect, _levelRange;
 
     /// <summary>
     /// The one-texel array the ocean's entry reads before its first step (every read is gated on the ocean's size).
@@ -2873,6 +2906,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         _sceneDepthMap = new BindlessTexture(gpu, BindlessKind.Texture2D);
         _rippleMap = new BindlessTexture(gpu, BindlessKind.Texture2D);
         _wakeMap = new BindlessTexture(gpu, BindlessKind.Texture2D);
+        _levelMap = new BindlessTexture(gpu, BindlessKind.Texture2D);
         _heightCoarse = new BindlessTexture(gpu, BindlessKind.Texture2D);
         _heightFine = new BindlessTexture(gpu, BindlessKind.Texture2D);
         // A valid one-texel array view for the frames before the open waves' first step; the shader gates every read on uOcean.w.
@@ -3103,6 +3137,8 @@ public sealed unsafe class WaterRenderer : IDisposable
         _sceneDepthMap.Dispose();
         _rippleMap.Dispose();
         _wakeMap.Dispose();
+        _levelMap.Dispose();
+        _levelTexture?.Dispose();
         _wakes?.Dispose();
         _ripples?.Dispose();
         _heightCoarse.Dispose();
@@ -3962,7 +3998,7 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     internal float WaveLift(float x, float z, float terrainY) =>
         OpenWaves(x, z, terrainY, out var waves, out float swell, out float chop, out float distance)
-            ? Pinned(waves.HeightAt(x, z, swell, chop, 0.5f * MathF.Max(distance, 0)), WorldWater.Height - terrainY, distance)
+            ? Pinned(waves.HeightAt(x, z, swell, chop, 0.5f * MathF.Max(distance, 0)), WorldWater.LevelAt(x, z) - terrainY, distance)
             : 0;
 
     /// <summary>
@@ -3970,10 +4006,11 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// </summary>
     internal float SurfaceHeightAt(float x, float z)
     {
-        if (!Meitou || _windWaves is not { Ready: true }) return WorldWater.Height;
+        float level = WorldWater.LevelAt(x, z);
+        if (!Meitou || _windWaves is not { Ready: true }) return level;
 
-        float terrainY = _rippleHeights is { } h ? h.HeightAt(x, z) : WorldWater.Height - 100f;
-        return WorldWater.Height + WaveLift(x, z, terrainY);
+        float terrainY = _rippleHeights is { } h ? h.HeightAt(x, z) : level - 100f;
+        return level + WaveLift(x, z, terrainY);
     }
 
     /// <summary>
@@ -3986,7 +4023,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         if (!OpenWaves(x, z, terrainY, out var waves, out float swell, out float chop, out float distance)) return default;
 
         var (lift, fold, drift) = waves.SampleAt(x, z, swell, chop, 0.5f * MathF.Max(distance, 0));
-        return (Pinned(lift, WorldWater.Height - terrainY, distance), fold, drift, waves.Heading);
+        return (Pinned(lift, WorldWater.LevelAt(x, z) - terrainY, distance), fold, drift, waves.Heading);
     }
 
     /// <summary>
@@ -4002,11 +4039,12 @@ public sealed unsafe class WaterRenderer : IDisposable
         if (_shore is { } shore && shore.TrySample(x, z, out float sampledDist, out float sampledOpen))
             (distance, open) = (sampledDist, sampledOpen);
 
-        float eye = Vector3.Distance(new Vector3(x, WorldWater.Height, z), _trackEye);
+        float level = WorldWater.LevelAt(x, z);
+        float eye = Vector3.Distance(new Vector3(x, level, z), _trackEye);
         float fade = 1 - Smooth(WaveFadeStart, WaveFadeEnd, eye);
         if (fade <= 0) return false;
 
-        (float s, float c) = WaveScales(WorldWater.Height - terrainY, distance, open, RiverAt(x, z));
+        (float s, float c) = WaveScales(level - terrainY, distance, open, RiverAt(x, z));
         waves = ready;
         (swell, chop) = (s * fade, c * fade);
         return swell > 0 || chop > 0;
@@ -4375,17 +4413,18 @@ public sealed unsafe class WaterRenderer : IDisposable
     /// <summary>
     /// Whether the fullscreen underwater pass is active for a camera at <paramref name="eyeY"/> (flat sea-level check).
     /// </summary>
-    internal bool IsUnderwater(float eyeY) => Meitou && _meitouReady && WaterFeatures.Underwater && eyeY < WorldWater.Height;
+    internal bool IsUnderwater(float eyeY) => Meitou && _meitouReady && WaterFeatures.Underwater && eyeY < WorldWater.SeaLevel;
 
     /// <summary>
     /// Whether the fullscreen underwater pass is active for a camera at <paramref name="eye"/>, checking against the actual wavy surface height
-    /// at the camera's XZ when within <see cref="UnderwaterWaveBand"/> of <see cref="WorldWater.Height"/>.
+    /// at the camera's XZ when within <see cref="UnderwaterWaveBand"/> of the local water level.
     /// </summary>
     internal bool IsUnderwater(Vector3 eye)
     {
         if (!Meitou || !_meitouReady || !WaterFeatures.Underwater) return false;
-        if (eye.Y > WorldWater.Height + UnderwaterWaveBand) return false;
-        if (eye.Y < WorldWater.Height - UnderwaterWaveBand) return true;
+        float level = WorldWater.LevelAt(eye.X, eye.Z);
+        if (eye.Y > level + UnderwaterWaveBand) return false;
+        if (eye.Y < level - UnderwaterWaveBand) return true;
 
         return eye.Y < SurfaceHeightAt(eye.X, eye.Z);
     }
@@ -4619,7 +4658,7 @@ public sealed unsafe class WaterRenderer : IDisposable
         Matrix4x4.Invert(view.ViewProjection, out var invVp);
         var c = new WaterConstants
         {
-            Params = new Vector4(WorldWater.Height, (float)WorldLayout.HalfWorldSize, _gridStep, time),
+            Params = new Vector4(WorldWater.SeaLevel, (float)WorldLayout.HalfWorldSize, _gridStep, time),
             CentreExtent = new Vector4(eye.X, eye.Z, extent, Lean ? 1f : 0f),
             SeaA = _seaA,
             SeaB = _seaB,
@@ -4723,6 +4762,54 @@ public sealed unsafe class WaterRenderer : IDisposable
         c.SceneDepthMap = depth ? _sceneDepthMap.Index(new SampledTexture(Gpu.Samplers.Get(ClampNearest), _sceneDepthCopy!.View())) : Gpu.StandIn2D;
         SetRippleMap(ref c);
         SetWakeMap(ref c);
+        SetWaterLevelMap(ref c);
+    }
+
+    /// <summary>
+    /// Syncs and binds the optional 16-bit per-texel water-level texture from <see cref="WaterLevelLayer.Shared"/> (zero VRAM when vanilla).
+    /// </summary>
+    void SetWaterLevelMap(ref WaterConstants c)
+    {
+        var layer = WaterLevelLayer.Shared;
+        long ver = layer.Version;
+        if (ver != _levelVersion)
+        {
+            _levelVersion = ver;
+            var patches = layer.Current;
+            if (patches.IsEmpty)
+            {
+                _levelTexture?.Dispose();
+                _levelTexture = null;
+                _levelRect = default;
+                _levelRange = default;
+            }
+            else
+            {
+                var p = patches.All[0];
+                if (_levelTexture is null || _levelTexture.Desc.Width != p.Width || _levelTexture.Desc.Height != p.Height)
+                {
+                    _levelTexture?.Dispose();
+                    using var createBatch = Gpu.Uploads.Begin();
+                    _levelTexture = createBatch.Create(new TextureDesc(InternalFormat.R16, p.Width, p.Height,
+                        Use: TextureUse.Sampled | TextureUse.TransferDst, Name: "water level map"));
+                }
+
+                using (var upload = Gpu.Uploads.Begin())
+                {
+                    upload.Write(_levelTexture, 0, 0, new PixelRect(0, 0, (uint)p.Width, (uint)p.Height),
+                        MemoryMarshal.AsBytes(p.Levels));
+                }
+
+                _levelRect = new Vector4(p.MinX, p.MinZ, 1f / (p.MaxX - p.MinX), 1f / (p.MaxZ - p.MinZ));
+                _levelRange = new Vector4(p.BaseHeight, p.HeightSpan, 1f, 0f);
+            }
+        }
+
+        c.LevelMap = _levelTexture is not null
+            ? _levelMap.Index(new SampledTexture(Gpu.Samplers.Get(ClampLinear), _levelTexture.View()))
+            : Gpu.StandIn2D;
+        c.LevelRect = _levelRect;
+        c.LevelRange = _levelRange;
     }
 
     /// <summary>
