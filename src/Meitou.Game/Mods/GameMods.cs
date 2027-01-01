@@ -307,6 +307,7 @@ sealed class GameMods(GameHost host)
         Mods.Terrain.Install = host.Install;
         Mods.AudioModulations.Attach(host.Sound.Audio?.Player);
         host.WorldOptions.Post.ModPasses = Mods.PostPasses;
+        host.WorldOptions.Post.ModComputePasses = Mods.ComputePasses;
         if (host.ActiveCharacters is { } characters) characters.PoseModifiers = Mods.PoseModifiers;
         Mods.Graphics.Bind(host.WorldOptions.Post);
 
@@ -328,6 +329,7 @@ sealed class GameMods(GameHost host)
         Mods.Terrain.Install = host.Install;
         Mods.AudioModulations.Attach(host.Sound.Audio?.Player);
         host.WorldOptions.Post.ModPasses = Mods.PostPasses;
+        host.WorldOptions.Post.ModComputePasses = Mods.ComputePasses;
         if (host.ActiveCharacters is { } characters) characters.PoseModifiers = Mods.PoseModifiers;
         Mods.Graphics.Bind(host.WorldOptions.Post);
         KeepModSettings(prepared);

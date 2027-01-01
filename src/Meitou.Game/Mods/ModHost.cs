@@ -355,6 +355,11 @@ public sealed class ModHost
     internal ModPostPasses PostPasses => _registry.PostPasses;
 
     /// <summary>
+    /// The mods' compute passes (<see cref="ModContext.AddComputePass"/>), dispatched each frame before scene post passes.
+    /// </summary>
+    internal ModComputePasses ComputePasses => _registry.ComputePasses;
+
+    /// <summary>
     /// The mods' building event feeds (docs/modding.md "Building event feed"), handed the buildings' changes by the host once a frame.
     /// </summary>
     internal ModBuildingEvents BuildingEvents => _registry.BuildingEvents;

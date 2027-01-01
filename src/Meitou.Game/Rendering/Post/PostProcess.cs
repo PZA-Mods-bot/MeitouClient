@@ -127,6 +127,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
         _bloom.Dispose();
         _depthOfField?.Dispose();
         _modPasses?.Dispose();
+        _modCompute?.Dispose();
         _modNormalsProgram?.Dispose();
         _letterboxProgram?.Dispose();
         DisposeGtao();
@@ -1671,6 +1672,11 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     PostPassRunner? _modPasses;
 
     /// <summary>
+    /// The code mods' compute passes (<see cref="Meitou.Modding.ModContext.AddComputePass"/>), dispatched before scene post passes.
+    /// </summary>
+    ComputePassRunner? _modCompute;
+
+    /// <summary>
     /// The scene after the mods' scene passes, as a target the rest of the chain reads (made again only when the picture last written changes).
     /// </summary>
     Target2D? _modScene;
@@ -1744,8 +1750,21 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     {
         if (Options.ModPasses is not { } passes || !ViewWindow.Current.IsWhole) return 0;
 
-        _modPasses ??= new PostPassRunner(Gpu, PostProcessShaders.Vertex, topDown: false);
+        _modPasses ??= new PostPassRunner(Gpu, PostProcessShaders.Vertex, topDown: false,
+            resolveCompute: tex => _modCompute?.Resolve(tex));
         return _modPasses.Begin(stage, passes, ModView, width, height, format);
+    }
+
+    /// <summary>
+    /// Dispatches the mods' compute passes before scene post passes run.
+    /// </summary>
+    void RunModCompute()
+    {
+        if (Options.ModComputePasses is not { } passes || !ViewWindow.Current.IsWhole) return;
+        if (passes.All.Count == 0 && _modCompute is null) return;
+
+        _modCompute ??= new ComputePassRunner(Gpu);
+        _modCompute.Run(Gpu.Frame.Commands, passes);
     }
 
     /// <summary>
@@ -1753,6 +1772,7 @@ public sealed unsafe partial class PostProcess : IDisposable, IWorldPostChain
     /// </summary>
     Target2D RunScenePasses(Target2D scene)
     {
+        RunModCompute();
         if (BeginModPasses(PostStage.Scene, scene.Width, scene.Height, scene.Format) == 0) return scene;
 
         var picture = _modPasses!.Run(PostStage.Scene, scene.Texture, ModView, toTarget: false, _modDraw ??= DrawModPass)!;

@@ -560,6 +560,11 @@ public sealed class PostOptions
     internal Meitou.Modding.ModPostPasses? ModPasses;
 
     /// <summary>
+    /// The code mods' compute passes (<see cref="Meitou.Modding.ModContext.AddComputePass"/>), dispatched before scene post passes; null without any.
+    /// </summary>
+    internal Meitou.Modding.ModComputePasses? ModComputePasses;
+
+    /// <summary>
     /// Meitou switch (<c>lampshadows</c>; docs/render-lights.md "Traced lamp shadows"), off by default even in the Meitou look; Faithful is the
     /// game's: lamps cast no shadows.
     /// </summary>

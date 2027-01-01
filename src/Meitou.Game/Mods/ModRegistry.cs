@@ -212,6 +212,10 @@ sealed class ModRegistrations
     /// </summary>
     public List<PostPass> PostPasses { get; } = [];
     /// <summary>
+    /// The compute passes, in registration order.
+    /// </summary>
+    public List<ComputePass> ComputePasses { get; } = [];
+    /// <summary>
     /// Display-side camera modifiers (<see cref="ModContext.AddCameraModifier"/>).
     /// </summary>
     public List<ICameraModifier> CameraModifiers { get; } = [];
@@ -472,6 +476,10 @@ sealed class ModRegistry
     /// </summary>
     public ModPostPasses PostPasses { get; } = new();
     /// <summary>
+    /// Every mod's compute passes (<see cref="ModContext.AddComputePass"/>), in running order.
+    /// </summary>
+    public ModComputePasses ComputePasses { get; } = new();
+    /// <summary>
     /// Every mod's display-side character pose modifiers (<see cref="ModContext.AddPoseModifier"/>), in priority order.
     /// </summary>
     public ModPoseModifiers PoseModifiers { get; } = new();
@@ -640,6 +648,7 @@ sealed class ModRegistry
         SavesWritten.AddRange(r.SavesWritten);
         Frames.AddRange(r.Frames);
         PostPasses.Add(r.PostPasses);
+        ComputePasses.Add(r.ComputePasses);
         PoseModifiers.Add(mod, r.PoseModifiers);
         CameraModifiers.Add(mod, r.CameraModifiers);
         Telemetry.Add(mod, r.TelemetryProviders);

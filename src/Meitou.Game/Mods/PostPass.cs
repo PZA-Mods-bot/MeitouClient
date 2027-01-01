@@ -152,6 +152,11 @@ public sealed class PostPassFrame
     internal readonly List<(SamplerSlot Slot, PostTexture? Texture)> CustomTextures = [];
 
     /// <summary>
+    /// Custom compute textures (2D or 3D) bound during this <see cref="PostPass.Prepare"/> call.
+    /// </summary>
+    internal readonly List<(SamplerSlot Slot, ComputeTexture? Texture)> CustomComputeTextures = [];
+
+    /// <summary>
     /// The stage the pass runs in.
     /// </summary>
     public PostStage Stage { get; internal set; }
@@ -283,6 +288,31 @@ public sealed class PostPassFrame
     }
 
     /// <summary>
+    /// Binds a mod-owned 2D or 3D <see cref="ComputeTexture"/> to <c>uniform sampler2D</c> / <c>uniform sampler3D</c>
+    /// <paramref name="sampler"/> (null binds the stand-in). Reserved names (<c>uImage</c>, <c>uDepth</c>, <c>uNormal</c>) and unused
+    /// samplers are ignored.
+    /// </summary>
+    public void Bind(string sampler, ComputeTexture? texture)
+    {
+        ArgumentNullException.ThrowIfNull(sampler);
+        if (_program is null || sampler is "uImage" or "uDepth" or "uNormal") return;
+
+        var slot = _program.Sampler(sampler);
+        if (!slot.IsValid) return;
+
+        for (int i = 0; i < CustomComputeTextures.Count; i++)
+        {
+            if (CustomComputeTextures[i].Slot == slot)
+            {
+                CustomComputeTextures[i] = (slot, texture);
+                return;
+            }
+        }
+
+        CustomComputeTextures.Add((slot, texture));
+    }
+
+    /// <summary>
     /// Opens the frame for one pass's <see cref="PostPass.Prepare"/>: the program its uniforms are set on.
     /// </summary>
     internal void Open(LegacyProgram program)
@@ -290,6 +320,7 @@ public sealed class PostPassFrame
         _program = program;
         Skip = false;
         CustomTextures.Clear();
+        CustomComputeTextures.Clear();
     }
 
     /// <summary>
@@ -299,6 +330,7 @@ public sealed class PostPassFrame
     {
         _program = null;
         CustomTextures.Clear();
+        CustomComputeTextures.Clear();
     }
 
     /// <summary>

@@ -24,7 +24,7 @@ delegate void PostPassDraw(LegacyProgram program, GpuTexture? target, string sta
 /// <see cref="PostPass.Prepare"/>. A stage without a pass that is on makes nothing and costs nothing. A pass whose shader does not compile, or
 /// whose callback throws, is turned off for the session with one log line.
 /// </summary>
-sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDisposable
+sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown, Func<ComputeTexture, GpuTexture?>? resolveCompute = null) : IDisposable
 {
     #region Passes of the frame
 
@@ -49,6 +49,10 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
         /// Custom textures bound by <see cref="PostPass.Prepare"/> for this frame.
         /// </summary>
         public readonly List<(SamplerSlot Slot, PostTexture? Texture)> Textures = [];
+        /// <summary>
+        /// Custom compute textures (2D or 3D) bound by <see cref="PostPass.Prepare"/> for this frame.
+        /// </summary>
+        public readonly List<(SamplerSlot Slot, ComputeTexture? Texture)> ComputeTextures = [];
         /// <summary>
         /// Every custom sampler slot bound on this program in previous frames, so slots omitted in a later frame are reset to the stand-in.
         /// </summary>
@@ -202,6 +206,7 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
         compiled.P.Set(compiled.Planes, view.Near, view.Far);
         compiled.P.Set(compiled.Time, (float)(_clock.Elapsed.TotalSeconds % TimeWrap));
         compiled.Textures.Clear();
+        compiled.ComputeTextures.Clear();
 
         return pass.Prepare is null || Prepare(pass, compiled, stage, view, width, height) ? compiled : null;
     }
@@ -237,6 +242,7 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
         {
             pass.Prepare!(info);
             if (!info.Skip && info.CustomTextures.Count > 0) compiled.Textures.AddRange(info.CustomTextures);
+            if (!info.Skip && info.CustomComputeTextures.Count > 0) compiled.ComputeTextures.AddRange(info.CustomComputeTextures);
             return !info.Skip;
         }
         catch (Exception e)
@@ -332,6 +338,18 @@ sealed class PostPassRunner(IGpuContext ctx, string vertex, bool topDown) : IDis
 
             var sampler = tex.Filter == PostTextureFilter.Nearest ? _nearest : _linear;
             p.Bind(slot, sampler with { View = up.Gpu.View() });
+        }
+        foreach (var (slot, ctex) in pass.ComputeTextures)
+        {
+            pass.BoundCustomSlots.Add(slot);
+            if (ctex is null || resolveCompute?.Invoke(ctex) is not { } gpu)
+            {
+                p.Bind(slot, ctx.Dummy(p.SamplerInfo(slot)));
+                continue;
+            }
+
+            var sampler = ctex.Filter == PostTextureFilter.Nearest ? _nearest : _linear;
+            p.Bind(slot, sampler with { View = gpu.View() });
         }
     }
 

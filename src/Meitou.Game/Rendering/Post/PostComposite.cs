@@ -1349,6 +1349,11 @@ sealed class PostComposite : IDisposable
     PostPassRunner? _modPasses;
 
     /// <summary>
+    /// The code mods' compute passes (<see cref="Meitou.Modding.ModContext.AddComputePass"/>), dispatched before scene post passes.
+    /// </summary>
+    ComputePassRunner? _modCompute;
+
+    /// <summary>
     /// The segment and the frame's target <see cref="DrawModPass"/> draws with, set while the passes run.
     /// </summary>
     IGpuCommandList? _modCmd;
@@ -1370,8 +1375,21 @@ sealed class PostComposite : IDisposable
     {
         if (o.ModPasses is not { } passes || !ViewWindow.Current.IsWhole) return 0;
 
-        _modPasses ??= new PostPassRunner(_ctx, _vertex, topDown: _flipY);
+        _modPasses ??= new PostPassRunner(_ctx, _vertex, topDown: _flipY,
+            resolveCompute: tex => _modCompute?.Resolve(tex));
         return _modPasses.Begin(stage, passes, view, width, height, format);
+    }
+
+    /// <summary>
+    /// Dispatches the mods' compute passes before scene post passes run.
+    /// </summary>
+    void RunModCompute(IGpuCommandList cmd, PostOptions o)
+    {
+        if (o.ModComputePasses is not { } passes || !ViewWindow.Current.IsWhole) return;
+        if (passes.All.Count == 0 && _modCompute is null) return;
+
+        _modCompute ??= new ComputePassRunner(_ctx);
+        _modCompute.Run(cmd, passes);
     }
 
     /// <summary>
@@ -1379,6 +1397,7 @@ sealed class PostComposite : IDisposable
     /// </summary>
     GpuTexture RunScenePasses(IGpuCommandList cmd, GpuTexture scene, PostOptions o, in PostPassView view)
     {
+        RunModCompute(cmd, o);
         if (BeginModPasses(PostStage.Scene, o, view, scene.Desc.Width, scene.Desc.Height, scene.Desc.Format) == 0) return scene;
 
         _modCmd = cmd;
@@ -1405,6 +1424,7 @@ sealed class PostComposite : IDisposable
     public void Dispose()
     {
         _modPasses?.Dispose();
+        _modCompute?.Dispose();
         _letterboxProgram?.Dispose();
         _cloudCompositeP?.P.Dispose();
         _luminanceTarget?.Dispose();

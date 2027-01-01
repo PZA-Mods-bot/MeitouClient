@@ -1045,6 +1045,25 @@ public sealed class ModContext
     }
 
     /// <summary>
+    /// Adds a GPU compute pass dispatched each frame before <see cref="PostStage.Scene"/> post passes. Writes to
+    /// <see cref="ComputeTexture"/> storage images (2D or native 3D) that subsequent compute or <see cref="PostPass"/> shaders can sample.
+    /// Returns <paramref name="pass"/>. At most <see cref="ComputePass.MaxPerMod"/> a mod, each registered once.
+    /// </summary>
+    public ComputePass AddComputePass(ComputePass pass)
+    {
+        CheckOpen();
+        CheckNotServerOnly(nameof(AddComputePass));
+        ArgumentNullException.ThrowIfNull(pass);
+        if (pass.Owner.Length > 0) throw new InvalidOperationException($"{Id}: compute pass '{pass.Name}' is registered already.");
+        if (Pending.ComputePasses.Count >= ComputePass.MaxPerMod)
+            throw new InvalidOperationException($"{Id}: a mod registers at most {ComputePass.MaxPerMod} compute passes.");
+
+        pass.Owner = Id;
+        Pending.ComputePasses.Add(pass);
+        return pass;
+    }
+
+    /// <summary>
     /// Stamps a display-only terrain decal (scorch mark, blood stain, impact mark) at <paramref name="position"/> (docs/modding.md "Terrain
     /// decals"), <paramref name="size"/> world units across (<see cref="ModDecals.MinSize"/> to <see cref="ModDecals.MaxSize"/>), fading over
     /// <paramref name="lifeSeconds"/> of game time (<see cref="ModDecals.MinLifeSeconds"/> to <see cref="ModDecals.MaxLifeSeconds"/>).
