@@ -59,6 +59,25 @@ public sealed class TerrainPatch : GridPatch
     public TerrainPatch WithId(string id) => new(id, Column0, Row0, Columns, Rows, _raw, OwnedMarks);
 
     /// <summary>
+    /// A copy of this patch with the local sub-rectangle [<paramref name="localCol0"/>..+<paramref name="width"/>) x
+    /// [<paramref name="localRow0"/>..+<paramref name="height"/>) overwritten by <paramref name="raw"/> (row-major).
+    /// </summary>
+    public TerrainPatch WithRegion(int localCol0, int localRow0, int width, int height, ReadOnlySpan<ushort> raw)
+    {
+        if (width < 1 || height < 1) throw new ArgumentOutOfRangeException(nameof(width), "Region must be at least 1x1.");
+        if (localCol0 < 0 || localRow0 < 0 || localCol0 + width > Columns || localRow0 + height > Rows)
+            throw new ArgumentOutOfRangeException(nameof(localCol0), $"Region {localCol0},{localRow0} {width}x{height} exceeds patch {Columns}x{Rows}.");
+        if (raw.Length != width * height)
+            throw new ArgumentException($"Expected {width * height} samples for {width}x{height} region, got {raw.Length}.", nameof(raw));
+
+        var copy = (ushort[])_raw.Clone();
+        for (int r = 0; r < height; r++)
+            raw.Slice(r * width, width).CopyTo(copy.AsSpan((localRow0 + r) * Columns + localCol0, width));
+
+        return new TerrainPatch(Id, Column0, Row0, Columns, Rows, copy, OwnedMarks);
+    }
+
+    /// <summary>
     /// Mixes the samples into <paramref name="hash"/>.
     /// </summary>
     private protected override ulong MixSamples(ulong hash)

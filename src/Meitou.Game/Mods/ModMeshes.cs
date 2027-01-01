@@ -59,6 +59,24 @@ public sealed class ModMeshes
     }
 
     /// <summary>
+    /// Maximum instances in a single <see cref="DrawInstanced"/> batch.
+    /// </summary>
+    public const int MaxInstances = 512;
+
+    /// <summary>
+    /// Draws up to <see cref="MaxInstances"/> copies of one <paramref name="mesh"/> at <paramref name="transforms"/> under <paramref name="key"/>
+    /// this frame without per-frame string allocations (for lava bombs, collapsing-building rubble, projectiles, etc.).
+    /// </summary>
+    public void DrawInstanced(string key, string mesh, ReadOnlySpan<Matrix4x4> transforms, Vector3? tint = null, CarrierId? carrier = null)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(mesh);
+        if (transforms.Length == 0) return;
+        if (transforms.Length > MaxInstances) transforms = transforms[..MaxInstances];
+        _host.DrawInstanced(_owner + "/" + key, mesh, transforms, tint, carrier);
+    }
+
+    /// <summary>
     /// Shows <paramref name="lamps"/> (in the world's space) this frame as moving lamps, with the lanterns characters carry: each lit by its own
     /// <see cref="WorldLight.Rule"/>, within the renderer's lamp limit. Lamps not shown again in a frame are gone.
     /// </summary>
@@ -205,6 +223,28 @@ sealed class ModMeshHost
 
         _transforms.Clear();
         foreach (var m in meshes) _transforms.Add(m.Transform);
+
+        Show(key, made, tint is { } colour ? FarmPlants.PackTint(colour) : 0, carrier);
+    }
+
+    /// <summary>
+    /// Batched instances of a single mesh under a full key without per-frame string joining.
+    /// </summary>
+    internal void DrawInstanced(string key, string mesh, ReadOnlySpan<Matrix4x4> transforms, Vector3? tint, CarrierId? carrier = null)
+    {
+        if (Host is null || transforms.Length == 0) return;
+        int count = transforms.Length;
+        if (!_made.TryGetValue(key, out var made) || made.Source != mesh || made.Meshes.Length != count)
+        {
+            var record = GameRecord.Synthetic("mod-mesh:" + mesh, FcsRecordType.Item, mesh);
+            var placed = new PlacedMesh[count];
+            for (int i = 0; i < count; i++)
+                placed[i] = new PlacedMesh(mesh, Matrix4x4.Identity, record, record, key + "." + i, PlacedKind.Item) { Moving = true };
+            _made[key] = made = new Made(mesh, placed, new IReadOnlyList<TurnJoint>?[count]);
+        }
+
+        _transforms.Clear();
+        for (int i = 0; i < count; i++) _transforms.Add(transforms[i]);
 
         Show(key, made, tint is { } colour ? FarmPlants.PackTint(colour) : 0, carrier);
     }

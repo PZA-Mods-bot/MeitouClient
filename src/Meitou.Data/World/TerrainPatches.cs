@@ -17,9 +17,20 @@ public sealed class TerrainPatches
     readonly GridPatchList<TerrainPatch> _list;
 
     /// <summary>
+    /// Optional single-step sub-rectangle delta from <see cref="UpdateRegion"/> so <see cref="ChangedSince"/> returns only the mutated
+    /// sub-rectangle rather than the whole patch.
+    /// </summary>
+    readonly (TerrainPatches Previous, (int Column0, int Row0, int Column1, int Row1) Rect)? _delta;
+
+    /// <summary>
     /// A set of the patches of <paramref name="list"/>.
     /// </summary>
-    TerrainPatches(GridPatchList<TerrainPatch> list) => _list = list;
+    TerrainPatches(GridPatchList<TerrainPatch> list,
+        (TerrainPatches Previous, (int Column0, int Row0, int Column1, int Row1) Rect)? delta = null)
+    {
+        _list = list;
+        _delta = delta;
+    }
 
     /// <summary>
     /// A set of <paramref name="patches"/>, oldest first; a later patch of an id already given replaces the earlier in its place.
@@ -62,6 +73,19 @@ public sealed class TerrainPatches
         if (ReferenceEquals(list, _list)) return this;
 
         return list.Items.Length == 0 ? Empty : new TerrainPatches(list);
+    }
+
+    /// <summary>
+    /// Replaces a local sub-rectangle of the existing patch <paramref name="id"/> and records the exact dirty heightmap rectangle for
+    /// <see cref="ChangedSince"/> so <c>TerrainStreamer</c> re-reads only the mutated area.
+    /// </summary>
+    public TerrainPatches UpdateRegion(string id, int localCol0, int localRow0, int width, int height, ReadOnlySpan<ushort> raw)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        var existing = _list.Find(id) ?? throw new KeyNotFoundException($"Terrain patch '{id}' not found.");
+        var updated = existing.WithRegion(localCol0, localRow0, width, height, raw);
+        var rect = (existing.Column0 + localCol0, existing.Row0 + localRow0, existing.Column0 + localCol0 + width, existing.Row0 + localRow0 + height);
+        return new TerrainPatches(_list.With(updated), (this, rect));
     }
 
     /// <summary>
@@ -130,6 +154,21 @@ public sealed class TerrainPatches
     public IReadOnlyList<(int Column0, int Row0, int Column1, int Row1)> ChangedSince(TerrainPatches previous)
     {
         ArgumentNullException.ThrowIfNull(previous);
+        if (ReferenceEquals(this, previous)) return [];
+
+        // Walk a short chain of sub-rect deltas when stepping directly from previous (e.g. active dam erosion or volcano growth).
+        if (_delta is not null)
+        {
+            var rects = new List<(int Column0, int Row0, int Column1, int Row1)>();
+            var cur = this;
+            for (int depth = 0; depth < 16 && cur._delta is { } d; depth++)
+            {
+                rects.Add(d.Rect);
+                cur = d.Previous;
+                if (ReferenceEquals(cur, previous)) return rects;
+            }
+        }
+
         return _list.ChangedSince(previous._list);
     }
 
