@@ -94,11 +94,17 @@ public static class Speed
     /// <see cref="WaterSlack"/> is above the water level), 3 deep (size x 15 + standY at or under the water level), 2 waist-deep (size x 6), else 1
     /// for a race that <c>swims</c>, which is the only state the shallows have.
     /// </summary>
-    public static int WaterState(float standY, float size, bool swims)
+    public static int WaterState(float standY, float size, bool swims) =>
+        WaterState(standY, size, swims, WorldWater.SeaLevel);
+
+    /// <summary>
+    /// As <see cref="WaterState(float, float, bool)"/> against a caller-supplied water surface elevation <paramref name="waterLevel"/>.
+    /// </summary>
+    public static int WaterState(float standY, float size, bool swims, float waterLevel)
     {
-        if (standY + WaterSlack > WorldWater.Height) return 0;
-        if (size * DeepWaterDepth + standY <= WorldWater.Height) return 3;
-        if (size * WaistWaterDepth + standY <= WorldWater.Height) return 2;
+        if (standY + WaterSlack > waterLevel) return 0;
+        if (size * DeepWaterDepth + standY <= waterLevel) return 3;
+        if (size * WaistWaterDepth + standY <= waterLevel) return 2;
         return swims ? 1 : 0;
     }
 
@@ -121,7 +127,13 @@ public static class Speed
     /// states").
     /// </summary>
     public static float WadingHeight(float terrainY, float size, bool swims) =>
-        swims ? MathF.Max(terrainY, WorldWater.Height - DeepWaterDepth * size) : terrainY;
+        WadingHeight(terrainY, size, swims, WorldWater.SeaLevel);
+
+    /// <summary>
+    /// As <see cref="WadingHeight(float, float, bool)"/> against a caller-supplied water surface elevation <paramref name="waterLevel"/>.
+    /// </summary>
+    public static float WadingHeight(float terrainY, float size, bool swims, float waterLevel) =>
+        swims ? MathF.Max(terrainY, waterLevel - DeepWaterDepth * size) : terrainY;
 
     /// <summary>
     /// The base swim speed before the body's factors (<c>FUN_140883e30</c>, the Swimming tooltip's "Max Swim Speed:"; <b>Verified</b>, decompile: the

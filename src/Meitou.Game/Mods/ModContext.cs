@@ -1458,7 +1458,7 @@ public sealed class ModContext
     /// </summary>
     public float WaterSurface(System.Numerics.Vector3 at)
     {
-        const float level = global::Meitou.Data.World.WorldWater.Height;
+        float level = global::Meitou.Data.World.WorldWater.LevelAt(at.X, at.Z);
         if (_registry.Meshes.Host is not { Gpu.Water: { } water, SimWalkability: { } ground }) return level;
 
         return level + water.WaveLift(at.X, at.Z, ground.TerrainHeight(at.X, at.Z));
@@ -1474,12 +1474,23 @@ public sealed class ModContext
     /// </summary>
     public WaterSample WaterAt(System.Numerics.Vector3 at)
     {
-        const float level = global::Meitou.Data.World.WorldWater.Height;
+        float level = global::Meitou.Data.World.WorldWater.LevelAt(at.X, at.Z);
         if (_registry.Meshes.Host is not { Gpu.Water: { } water, SimWalkability: { } ground }) return new WaterSample(level, 0, default, default);
 
         var (lift, fold, drift, heading) = water.WaveSample(at.X, at.Z, ground.TerrainHeight(at.X, at.Z));
         return new WaterSample(level + lift, fold, drift, heading);
     }
+
+    /// <summary>
+    /// Publishes a custom global sea level and/or per-texel water-level patches (<see cref="global::Meitou.Data.World.WaterLevelLayer.Shared"/>).
+    /// </summary>
+    public void SetWaterLevel(float seaLevel, global::Meitou.Data.World.WaterLevelPatches? patches = null) =>
+        global::Meitou.Data.World.WaterLevelLayer.Shared.Publish(seaLevel, patches);
+
+    /// <summary>
+    /// Resets the water level to vanilla flat sea (<see cref="global::Meitou.Data.World.WorldWater.Height"/>, no patches).
+    /// </summary>
+    public void ResetWaterLevel() => global::Meitou.Data.World.WaterLevelLayer.Shared.Reset();
 
     /// <summary>
     /// Says that <paramref name="carrier"/> is drawn this frame off its simulated pose (docs/modding.md "Carriers"): turned by

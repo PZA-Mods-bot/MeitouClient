@@ -2971,8 +2971,9 @@ public sealed partial class MovementSystem(PathService paths) : ITickSystem, IDi
     {
         if (cold.Race is not { } race || !cold.CarriedBy.IsNone) return 0;
 
-        float standY = at.Y <= WorldWater.Height + Speed.WaterSlack ? MathF.Min(at.Y, walk.WaterBed(at.X, at.Z, at.Y)) : at.Y;
-        return Speed.WaterState(standY, 1, race.Swims);
+        float waterLevel = WorldWater.LevelAt(at.X, at.Z);
+        float standY = at.Y <= waterLevel + Speed.WaterSlack ? MathF.Min(at.Y, walk.WaterBed(at.X, at.Z, at.Y)) : at.Y;
+        return Speed.WaterState(standY, 1, race.Swims, waterLevel);
     }
 
     /// <summary>
