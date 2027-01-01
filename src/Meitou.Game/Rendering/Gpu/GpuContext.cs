@@ -537,13 +537,15 @@ public sealed unsafe partial class GpuContext : IDisposable, IGpuContext
         if (desc.Use.HasFlag(TextureUse.TransferSrc)) usage |= ImageUsageFlags.TransferSrcBit;
         if (desc.Use.HasFlag(TextureUse.TransferDst)) usage |= ImageUsageFlags.TransferDstBit;
         if (desc.Use.HasFlag(TextureUse.ShadingRate)) usage |= ImageUsageFlags.FragmentShadingRateAttachmentBitKhr;
-        int layers = desc.Kind == TextureKind.Cube ? 6 * Math.Max(desc.Layers, 1) : desc.Layers;
+        bool is3D = desc.Kind == TextureKind.Texture3D;
+        int layers = desc.Kind == TextureKind.Cube ? 6 * Math.Max(desc.Layers, 1) : is3D ? 1 : desc.Layers;
+        int depth = is3D ? Math.Max(desc.Depth, 1) : 1;
         return new ImageCreateInfo
         {
             SType = StructureType.ImageCreateInfo,
-            ImageType = ImageType.Type2D,
+            ImageType = is3D ? ImageType.Type3D : ImageType.Type2D,
             Format = GlConventions.VkFormat(desc.Format),
-            Extent = new Extent3D((uint)desc.Width, (uint)desc.Height, 1),
+            Extent = new Extent3D((uint)desc.Width, (uint)desc.Height, (uint)depth),
             MipLevels = (uint)desc.Levels,
             ArrayLayers = (uint)layers,
             Samples = (SampleCountFlags)desc.Samples,

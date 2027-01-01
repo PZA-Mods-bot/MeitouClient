@@ -106,11 +106,12 @@ public sealed unsafe class Uploader : IGpuUploads
         if (data.IsEmpty) return;
 
         var staging = _ctx.Frame.Staging.Write(data);
+        bool is3D = target.Desc.Kind == TextureKind.Texture3D;
         var copy = new BufferImageCopy
         {
             BufferOffset = staging.Offset,
-            ImageSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(target.Desc), (uint)level, (uint)layer, 1),
-            ImageOffset = new Offset3D(region.X, region.Y, 0),
+            ImageSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(target.Desc), (uint)level, is3D ? 0u : (uint)layer, 1),
+            ImageOffset = new Offset3D(region.X, region.Y, is3D ? layer : 0),
             ImageExtent = new Extent3D(region.Width, region.Height, 1),
         };
         var cmd = Cmd;
@@ -252,11 +253,12 @@ public sealed unsafe class UploadBatch : IGpuUploadBatch
         }
 
         var (buffer, offset) = Stage(data);
+        bool is3D = target.Desc.Kind == TextureKind.Texture3D;
         var copy = new BufferImageCopy
         {
             BufferOffset = offset,
-            ImageSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(target.Desc), (uint)level, (uint)layer, 1),
-            ImageOffset = new Offset3D(region.X, region.Y, 0),
+            ImageSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(target.Desc), (uint)level, is3D ? 0u : (uint)layer, 1),
+            ImageOffset = new Offset3D(region.X, region.Y, is3D ? layer : 0),
             ImageExtent = new Extent3D(region.Width, region.Height, 1),
         };
         _ctx.Device.Vk.CmdCopyBufferToImage(Commands.Handle, buffer, _ctx.Device.NativeImage(target), ImageLayout.General, 1, &copy);

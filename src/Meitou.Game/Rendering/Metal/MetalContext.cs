@@ -665,18 +665,20 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
             TextureKind.Texture2D => samples > 1 ? MTLTextureType.Type2DMultisample : MTLTextureType.Type2D,
             TextureKind.Texture2DArray => samples > 1 ? MTLTextureType.Type2DMultisampleArray : MTLTextureType.Type2DArray,
             TextureKind.Cube => MTLTextureType.Cube,
+            TextureKind.Texture3D => MTLTextureType.Type3D,
             _ => throw new NotSupportedException($"no Metal texture type for {desc.Kind}"),
         };
-        if (samples > 1 && desc.Kind == TextureKind.Cube)
-            throw new NotSupportedException("Metal has no multisampled cube textures");
+        if (samples > 1 && desc.Kind is TextureKind.Cube or TextureKind.Texture3D)
+            throw new NotSupportedException($"Metal has no multisampled {desc.Kind} textures");
 
         d.PixelFormat = MetalConventions.Pixel(desc.Format);
         d.Width = (ulong)desc.Width;
         d.Height = (ulong)desc.Height;
+        d.Depth = (ulong)(desc.Kind == TextureKind.Texture3D ? Math.Max(desc.Depth, 1) : 1);
         d.MipmapLevelCount = (ulong)(samples > 1 ? 1 : desc.Levels);
 
-        // A cube's six faces are the type's own (arrayLength 1); only a cube *array* counts layers.
-        d.ArrayLength = (ulong)(desc.Kind == TextureKind.Cube ? 1 : desc.Layers);
+        // A cube's six faces are the type's own (arrayLength 1); a 3D volume also has arrayLength 1.
+        d.ArrayLength = (ulong)(desc.Kind is TextureKind.Cube or TextureKind.Texture3D ? 1 : desc.Layers);
         d.SampleCount = (ulong)samples;
 
         // A render target nothing writes as a storage image: the GPU alone touches it (the CPU reads pictures back through buffers), so it can be
@@ -751,6 +753,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
             GpuViewType.Texture2D => MTLTextureType.Type2D,
             GpuViewType.Texture2DArray => MTLTextureType.Type2DArray,
             GpuViewType.Cube => MTLTextureType.Cube,
+            GpuViewType.Texture3D => MTLTextureType.Type3D,
             _ => throw new NotSupportedException($"no Metal view type for {type}"),
         };
         var levelRange = new NSRange { location = (ulong)baseLevel, length = (ulong)levels };
@@ -760,13 +763,14 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         // target omit PixelFormatView and stay eligible for Metal's lossless compression; only a real sub-range or
         // swizzled view creates a child texture. A multisampled texture always keeps its own image: its base type is
         // Type2DMultisample, and a child Type2D view would lose the samples (the reflection's MSAA targets depend on this).
-        int totalLayers = of.Desc.Kind == TextureKind.Cube ? 6 * Math.Max(of.Desc.Layers, 1) : of.Desc.Layers;
+        int totalLayers = of.Desc.Kind == TextureKind.Cube ? 6 * Math.Max(of.Desc.Layers, 1) : of.Desc.Kind == TextureKind.Texture3D ? 1 : of.Desc.Layers;
         bool baseView = (LosslessCompression || of.Desc.Samples > 1) && baseLevel == 0 && levels == of.Desc.Levels && baseLayer == 0
             && layers == totalLayers && swizzle.Equals(GpuSwizzle.Identity)
             && viewType == (of.Desc.Kind switch
             {
                 TextureKind.Cube => MTLTextureType.Cube,
                 TextureKind.Texture2DArray => MTLTextureType.Type2DArray,
+                TextureKind.Texture3D => MTLTextureType.Type3D,
                 _ => MTLTextureType.Type2D,
             });
         var view = new MetalTextureView
@@ -1778,7 +1782,7 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
     /// </summary>
     public SampledTexture Dummy(SamplerInfo sampler)
     {
-        int slot = sampler.Dimension == SamplerDimension.Cube ? 2 : sampler.Arrayed ? 1 : 0;
+        int slot = GlConventions.SamplerSlot(sampler);
         var key = (slot, sampler.SampledKind, sampler.Depth);
         if (_dummies.TryGetValue(key, out var made)) return made;
 
@@ -1790,8 +1794,8 @@ public sealed unsafe class MetalContext : IGpuContext, IDisposable
         };
 
         // A cube's six faces are its type's slices, not array layers: Layers is 1 for a plain cube (CreateTexture sets
-        // ArrayLength 1), and GpuTexture.View asks for all six slices. Match StandInTextures for 2D, 2DArray and Cube.
-        var kind = slot == 2 ? TextureKind.Cube : slot == 1 ? TextureKind.Texture2DArray : TextureKind.Texture2D;
+        // ArrayLength 1), and GpuTexture.View asks for all six slices. Match StandInTextures for 2D, 2DArray, Cube and 3D.
+        var kind = slot == 3 ? TextureKind.Texture3D : slot == 2 ? TextureKind.Cube : slot == 1 ? TextureKind.Texture2DArray : TextureKind.Texture2D;
         var texture = CreateTexture(new TextureDesc(format, 1, 1, Layers: 1, Kind: kind,
             Use: TextureUse.Sampled | TextureUse.TransferDst, Name: "dummy texture"));
 

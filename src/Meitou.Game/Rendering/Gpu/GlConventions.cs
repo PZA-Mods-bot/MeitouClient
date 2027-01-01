@@ -330,17 +330,18 @@ public static class GlConventions
     #region Texture slots
 
     /// <summary>
-    /// The kind of texture a sampler reads: 0 2D, 1 2D array, 2 cube (VkGl's per-unit target slots).
+    /// The kind of texture a sampler reads: 0 2D, 1 2D array, 2 cube, 3 3D (VkGl's per-unit target slots).
     /// </summary>
-    public static int SamplerSlot(SamplerInfo s) => s.Dimension == SamplerDimension.Cube ? 2 : s.Arrayed ? 1 : 0;
+    public static int SamplerSlot(SamplerInfo s) => s.Dimension == SamplerDimension.Dim3D ? 3 : s.Dimension == SamplerDimension.Cube ? 2 : s.Arrayed ? 1 : 0;
 
     /// <summary>
-    /// The target slot of a GL texture target (0 2D, 1 2D array, 2 cube).
+    /// The target slot of a GL texture target (0 2D, 1 2D array, 2 cube, 3 3D).
     /// </summary>
     public static int TargetSlot(TextureTarget t) => t switch
     {
         TextureTarget.Texture2DArray => 1,
         TextureTarget.TextureCubeMap => 2,
+        TextureTarget.Texture3D => 3,
         _ => 0,
     };
 
@@ -1175,6 +1176,10 @@ public enum TextureTarget : int
     /// <c>GL_TEXTURE_2D_ARRAY</c>.
     /// </summary>
     Texture2DArray = 0x8C1A,
+    /// <summary>
+    /// <c>GL_TEXTURE_3D</c>.
+    /// </summary>
+    Texture3D = 0x806F,
 }
 
 /// <summary>

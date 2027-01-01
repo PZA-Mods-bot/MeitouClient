@@ -52,7 +52,11 @@ public enum TextureKind
     /// <summary>
     /// A cube map: six layers per cube.
     /// </summary>
-    Cube
+    Cube,
+    /// <summary>
+    /// A 3D volume texture (<see cref="TextureDesc.Depth"/> slices, hardware trilinear filtering).
+    /// </summary>
+    Texture3D
 }
 
 /// <summary>
@@ -61,7 +65,7 @@ public enum TextureKind
 /// </summary>
 public sealed record TextureDesc(InternalFormat Format, int Width, int Height, int Levels = 1, int Layers = 1, int Samples = 1,
     TextureKind Kind = TextureKind.Texture2D, TextureUse Use = TextureUse.Sampled | TextureUse.TransferDst, string Name = "",
-    bool Private = false, bool Streamed = false)
+    bool Private = false, bool Streamed = false, int Depth = 1)
 {
     /// <summary>
     /// Whether the format is a depth (or depth-stencil) format.
@@ -135,12 +139,13 @@ public sealed class GpuTexture : IDisposable
     public GpuView View(int baseLevel = 0, int levels = -1, int baseLayer = 0, int layers = -1, GpuSwizzle swizzle = default)
     {
         int levelCount = levels < 0 ? Desc.Levels - baseLevel : levels;
-        int totalLayers = Desc.Kind == TextureKind.Cube ? 6 * Math.Max(Desc.Layers, 1) : Desc.Layers;
+        int totalLayers = Desc.Kind == TextureKind.Cube ? 6 * Math.Max(Desc.Layers, 1) : Desc.Kind == TextureKind.Texture3D ? 1 : Desc.Layers;
         int layerCount = layers < 0 ? totalLayers - baseLayer : layers;
         var type = Desc.Kind switch
         {
             TextureKind.Cube => GpuViewType.Cube,
             TextureKind.Texture2DArray => GpuViewType.Texture2DArray,
+            TextureKind.Texture3D => GpuViewType.Texture3D,
             _ => layerCount > 1 ? GpuViewType.Texture2DArray : GpuViewType.Texture2D,
         };
         return _ctx.View(this, baseLevel, levelCount, baseLayer, layerCount, type, swizzle);

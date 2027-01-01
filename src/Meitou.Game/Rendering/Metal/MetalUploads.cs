@@ -194,8 +194,9 @@ public sealed class MetalUploads : IGpuUploads
             }
             uint maxWidth = (uint)Math.Max(desc.Width >> level, 1), maxHeight = (uint)Math.Max(desc.Height >> level, 1);
 
-            // A cube's six faces are its type's slices, not array layers; the descriptor's Layers stays 1.
-            uint layers = desc.Kind == TextureKind.Cube ? 6u * (uint)Math.Max(desc.Layers, 1) : (uint)desc.Layers;
+            // A cube's six faces are its type's slices, not array layers; a 3D volume's depth slices are indexed by Z.
+            bool is3D = desc.Kind == TextureKind.Texture3D;
+            uint layers = desc.Kind == TextureKind.Cube ? 6u * (uint)Math.Max(desc.Layers, 1) : is3D ? (uint)Math.Max(desc.Depth >> level, 1) : (uint)desc.Layers;
             if (region.X < 0 || region.Y < 0 || (uint)region.X + region.Width > maxWidth ||
                 (uint)region.Y + region.Height > maxHeight || (uint)layer >= layers)
             {
@@ -237,8 +238,8 @@ public sealed class MetalUploads : IGpuUploads
                 }
                 blit.CopyFromBuffer(staged, stagedOffset, neededRow, neededImage,
                     new MTLSize { width = (ulong)region.Width, height = (ulong)region.Height, depth = 1 },
-                    _ctx.TextureAt(target), (ulong)layer, (ulong)level,
-                    new MTLOrigin { x = (ulong)region.X, y = (ulong)region.Y, z = 0 });
+                    _ctx.TextureAt(target), is3D ? 0ul : (ulong)layer, (ulong)level,
+                    new MTLOrigin { x = (ulong)region.X, y = (ulong)region.Y, z = is3D ? (ulong)layer : 0ul });
             }
             else
             {
@@ -246,8 +247,8 @@ public sealed class MetalUploads : IGpuUploads
                 data.CopyTo(new Span<byte>((void*)(buffer.Contents + (nint)offset), data.Length));
                 blit.CopyFromBuffer(buffer, offset, bytesPerRow, bytesPerImage,
                     new MTLSize { width = (ulong)region.Width, height = (ulong)region.Height, depth = 1 },
-                    _ctx.TextureAt(target), (ulong)layer, (ulong)level,
-                    new MTLOrigin { x = (ulong)region.X, y = (ulong)region.Y, z = 0 });
+                    _ctx.TextureAt(target), is3D ? 0ul : (ulong)layer, (ulong)level,
+                    new MTLOrigin { x = (ulong)region.X, y = (ulong)region.Y, z = is3D ? (ulong)layer : 0ul });
             }
             _ctx.CountUpload(data.Length);
         }

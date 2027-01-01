@@ -108,7 +108,7 @@ public sealed unsafe class GpuDefaults : IDisposable
         var info = new ImageCreateInfo
         {
             SType = StructureType.ImageCreateInfo,
-            ImageType = ImageType.Type2D,
+            ImageType = slot == 3 ? ImageType.Type3D : ImageType.Type2D,
             Format = GlConventions.VkFormat(format),
             Extent = new Extent3D(1, 1, 1),
             MipLevels = 1,

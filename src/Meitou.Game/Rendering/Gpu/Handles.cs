@@ -19,7 +19,11 @@ public enum GpuViewType
     /// <summary>
     /// Six layers as a cube.
     /// </summary>
-    Cube
+    Cube,
+    /// <summary>
+    /// A 3D volume texture.
+    /// </summary>
+    Texture3D
 }
 
 /// <summary>

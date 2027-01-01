@@ -1233,6 +1233,7 @@ public sealed class MetalCommandList : IGpuCommandList
     public void CopyBufferToImage(GpuBuffer src, ulong offset, GpuTexture dst, int level, int layer)
     {
         var desc = dst.Desc;
+        bool is3D = desc.Kind == TextureKind.Texture3D;
         int block = MetalConventions.BlockWidth(desc.Format);
         int texel = MetalConventions.TexelBytes(desc.Format);
         uint width = (uint)Math.Max(desc.Width >> level, 1), height = (uint)Math.Max(desc.Height >> level, 1);
@@ -1241,7 +1242,7 @@ public sealed class MetalCommandList : IGpuCommandList
         var blit = OpenBlit();
         blit.CopyFromBuffer(_ctx.BufferAt(src), offset, bytesPerRow, bytesPerRow * blockRows,
             new MTLSize { width = width, height = height, depth = 1 },
-            _ctx.TextureAt(dst), (ulong)layer, (ulong)level, new MTLOrigin());
+            _ctx.TextureAt(dst), is3D ? 0ul : (ulong)layer, (ulong)level, new MTLOrigin { z = is3D ? (ulong)layer : 0ul });
     }
 
     /// <summary>
@@ -1295,10 +1296,11 @@ public sealed class MetalCommandList : IGpuCommandList
     /// </summary>
     public void CopyTextureToBuffer(GpuTexture src, int level, int layer, in PixelRect region, GpuBuffer dst, ulong offset)
     {
+        bool is3D = src.Desc.Kind == TextureKind.Texture3D;
         var blit = OpenBlit();
         ulong bytesPerRow = (ulong)region.Width * (ulong)MetalConventions.TexelBytes(src.Desc.Format);
-        blit.CopyFromTexture(_ctx.TextureAt(src), (ulong)layer, (ulong)level,
-            new MTLOrigin { x = (ulong)region.X, y = (ulong)region.Y, z = 0 },
+        blit.CopyFromTexture(_ctx.TextureAt(src), is3D ? 0ul : (ulong)layer, (ulong)level,
+            new MTLOrigin { x = (ulong)region.X, y = (ulong)region.Y, z = is3D ? (ulong)layer : 0ul },
             new MTLSize { width = (ulong)region.Width, height = (ulong)region.Height, depth = 1 },
             _ctx.BufferAt(dst), offset, bytesPerRow, bytesPerRow * region.Height);
     }

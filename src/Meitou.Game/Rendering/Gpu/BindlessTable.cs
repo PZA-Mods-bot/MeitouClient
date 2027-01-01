@@ -305,7 +305,7 @@ public sealed unsafe class BindlessTable : IDisposable, IGpuBindlessTable
     {
         if (shadow)
         {
-            if (kind == TextureKind.Cube || !GlConventions.IsDepthFormat(format))
+            if (kind is TextureKind.Cube or TextureKind.Texture3D || !GlConventions.IsDepthFormat(format))
                 throw new NotSupportedException($"bindless shadow textures are 2D or 2D array depth textures (got {kind} {format})");
             return kind == TextureKind.Texture2DArray ? BindlessKind.ShadowArray : BindlessKind.Shadow2D;
         }
@@ -320,6 +320,7 @@ public sealed unsafe class BindlessTable : IDisposable, IGpuBindlessTable
         {
             TextureKind.Cube => BindlessKind.Cube,
             TextureKind.Texture2DArray => BindlessKind.Texture2DArray,
+            TextureKind.Texture3D => throw new NotSupportedException($"bindless table has no 3D texture array (got {kind} {format})"),
             _ => BindlessKind.Texture2D,
         };
     }

@@ -689,11 +689,12 @@ public sealed unsafe class CommandList : IGpuCommandList
     public unsafe void CopyTextureToBuffer(GpuTexture src, int level, int layer, in PixelRect region, GpuBuffer dst, ulong offset)
     {
         _ctx.Uploads.Flush(Handle);
+        bool is3D = src.Desc.Kind == TextureKind.Texture3D;
         var copy = new BufferImageCopy
         {
             BufferOffset = offset,
-            ImageSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(src.Desc), (uint)level, (uint)layer, 1),
-            ImageOffset = new Offset3D(region.X, region.Y, 0),
+            ImageSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(src.Desc), (uint)level, is3D ? 0u : (uint)layer, 1),
+            ImageOffset = new Offset3D(region.X, region.Y, is3D ? layer : 0),
             ImageExtent = new Extent3D(region.Width, region.Height, 1),
         };
         _vk.CmdCopyImageToBuffer(Handle, _device.NativeImage(src), ImageLayout.General, _device.BufferAt(dst.Index), 1, &copy);
@@ -717,10 +718,12 @@ public sealed unsafe class CommandList : IGpuCommandList
     /// <inheritdoc/>
     public void CopyBufferToImage(GpuBuffer src, ulong offset, GpuTexture dst, int level, int layer)
     {
+        bool is3D = dst.Desc.Kind == TextureKind.Texture3D;
         var copy = new BufferImageCopy
         {
             BufferOffset = offset,
-            ImageSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(dst.Desc), (uint)level, (uint)layer, 1),
+            ImageSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(dst.Desc), (uint)level, is3D ? 0u : (uint)layer, 1),
+            ImageOffset = new Offset3D(0, 0, is3D ? layer : 0),
             ImageExtent = new Extent3D((uint)Math.Max(dst.Desc.Width >> level, 1), (uint)Math.Max(dst.Desc.Height >> level, 1), 1),
         };
         _vk.CmdCopyBufferToImage(Handle, _device.BufferAt(src.Index), _device.NativeImage(dst), ImageLayout.General, 1, &copy);
@@ -836,7 +839,8 @@ public sealed unsafe class CommandList : IGpuCommandList
             DstStages = PipelineStageFlags2.TransferBit,
             DstAccess = AccessFlags2.TransferReadBit,
         };
-        uint layers = (uint)(d.Kind == TextureKind.Cube ? 6 * Math.Max(d.Layers, 1) : d.Layers);
+        bool is3D = d.Kind == TextureKind.Texture3D;
+        uint layers = (uint)(d.Kind == TextureKind.Cube ? 6 * Math.Max(d.Layers, 1) : is3D ? 1 : d.Layers);
         for (int level = 1; level < d.Levels; level++)
         {
             Barrier(transfer);
@@ -845,8 +849,8 @@ public sealed unsafe class CommandList : IGpuCommandList
                 SrcSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, (uint)level - 1, 0, layers),
                 DstSubresource = new ImageSubresourceLayers(ImageAspectFlags.ColorBit, (uint)level, 0, layers),
             };
-            blit.SrcOffsets[1] = new Offset3D(Math.Max(d.Width >> (level - 1), 1), Math.Max(d.Height >> (level - 1), 1), 1);
-            blit.DstOffsets[1] = new Offset3D(Math.Max(d.Width >> level, 1), Math.Max(d.Height >> level, 1), 1);
+            blit.SrcOffsets[1] = new Offset3D(Math.Max(d.Width >> (level - 1), 1), Math.Max(d.Height >> (level - 1), 1), is3D ? Math.Max(d.Depth >> (level - 1), 1) : 1);
+            blit.DstOffsets[1] = new Offset3D(Math.Max(d.Width >> level, 1), Math.Max(d.Height >> level, 1), is3D ? Math.Max(d.Depth >> level, 1) : 1);
             _vk.CmdBlitImage(Handle, _device.NativeImage(t), ImageLayout.General, _device.NativeImage(t), ImageLayout.General, 1, &blit,
                 Filter.Linear);
         }
@@ -861,14 +865,15 @@ public sealed unsafe class CommandList : IGpuCommandList
     {
         _ctx.Uploads.Flush(Handle);
         var d = texture.Desc;
-        uint layers = (uint)(d.Kind == TextureKind.Cube ? 6 * Math.Max(d.Layers, 1) : d.Layers);
+        bool is3D = d.Kind == TextureKind.Texture3D;
+        uint layers = (uint)(d.Kind == TextureKind.Cube ? 6 * Math.Max(d.Layers, 1) : is3D ? 1 : d.Layers);
         var blit = new ImageBlit
         {
             SrcSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(d), (uint)srcLevel, 0, layers),
             DstSubresource = new ImageSubresourceLayers(GlConventions.VkAspect(d), (uint)dstLevel, 0, layers),
         };
-        blit.SrcOffsets[1] = new Offset3D(Math.Max(d.Width >> srcLevel, 1), Math.Max(d.Height >> srcLevel, 1), 1);
-        blit.DstOffsets[1] = new Offset3D(Math.Max(d.Width >> dstLevel, 1), Math.Max(d.Height >> dstLevel, 1), 1);
+        blit.SrcOffsets[1] = new Offset3D(Math.Max(d.Width >> srcLevel, 1), Math.Max(d.Height >> srcLevel, 1), is3D ? Math.Max(d.Depth >> srcLevel, 1) : 1);
+        blit.DstOffsets[1] = new Offset3D(Math.Max(d.Width >> dstLevel, 1), Math.Max(d.Height >> dstLevel, 1), is3D ? Math.Max(d.Depth >> dstLevel, 1) : 1);
         _vk.CmdBlitImage(Handle, _device.NativeImage(texture), ImageLayout.General, _device.NativeImage(texture), ImageLayout.General, 1, &blit,
             GlConventions.VkFilter(filter));
     }

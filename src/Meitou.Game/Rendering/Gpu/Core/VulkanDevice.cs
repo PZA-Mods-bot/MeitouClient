@@ -572,6 +572,7 @@ public sealed unsafe class VulkanDevice : IDisposable
     {
         GpuViewType.Texture2DArray => ImageViewType.Type2DArray,
         GpuViewType.Cube => ImageViewType.TypeCube,
+        GpuViewType.Texture3D => ImageViewType.Type3D,
         _ => ImageViewType.Type2D,
     };
 

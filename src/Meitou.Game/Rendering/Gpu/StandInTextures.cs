@@ -39,8 +39,8 @@ sealed class StandInTextures(GpuContext ctx) : IDisposable
         if (_dummies.TryGetValue(key, out var s)) return s;
 
         var d = ctx.Defaults.Texture(slot, sampler.SampledKind, sampler.Depth);
-        var kind = slot == 2 ? TextureKind.Cube : slot == 1 ? TextureKind.Texture2DArray : TextureKind.Texture2D;
-        var desc = new TextureDesc(d.Format, 1, 1, 1, slot == 2 ? 1 : d.Layers, Kind: kind);
+        var kind = slot == 3 ? TextureKind.Texture3D : slot == 2 ? TextureKind.Cube : slot == 1 ? TextureKind.Texture2DArray : TextureKind.Texture2D;
+        var desc = new TextureDesc(d.Format, 1, 1, 1, slot == 2 || slot == 3 ? 1 : d.Layers, Kind: kind);
         var t = ctx.BorrowTexture(desc, d.Image.Image);
         bool integer = GlConventions.IsIntegerFormat(d.Format) || d.Format == InternalFormat.R32I;
         var filter = SamplerDesc.FromGl(TextureMinFilter.Nearest, TextureMagFilter.Nearest, TextureWrapMode.Repeat, TextureWrapMode.Repeat,
